@@ -183,9 +183,26 @@ export class Wildlife {
     this.scene.add(a.root);
   }
 
+  // A wolf turns up close by and comes straight for the player
+  ambush(x, z) {
+    const spot = this.findSpot(x, z, 18, 30);
+    if (!spot) return null;
+    const a = new Animal('wolf', this.rand, spot[0], spot[1]);
+    a.pos.y = this.terrain.heightAt(spot[0], spot[1]);
+    a.state = 'chase';
+    this.animals.push(a);
+    this.scene.add(a.root);
+    return a;
+  }
+
+  wolvesHunting(pos, r) {
+    return this.animals.some((a) => a.alive && a.kind === 'wolf' && a.state === 'chase' && Math.hypot(a.pos.x - pos.x, a.pos.z - pos.z) < r);
+  }
+
   // Returns damage dealt to the player this frame
   update(dt, player, env, campfires) {
     let damage = 0;
+    this.bites = 0;
     const night = env.isNight;
     const p = player.pos;
     for (let i = this.animals.length - 1; i >= 0; i--) {
@@ -234,6 +251,7 @@ export class Wildlife {
             a.attackCooldown = 1.3;
             a.lunge = 0.4;
             damage += a.sp.damage;
+            this.bites++;
           }
         } else if (a.state === 'chase') {
           a.state = 'idle';

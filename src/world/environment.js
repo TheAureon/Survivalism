@@ -61,6 +61,12 @@ export class Environment {
     );
     scene.add(this.moon);
 
+    // Overcast layer: a grey dome inside the sky that fades in under heavy cloud
+    this.overcastMat = new THREE.MeshBasicMaterial({ color: 0x8a9096, transparent: true, opacity: 0, side: THREE.BackSide, fog: false, depthWrite: false });
+    this.overcast = new THREE.Mesh(new THREE.SphereGeometry(2500, 32, 16), this.overcastMat);
+    this.overcast.renderOrder = -1;
+    scene.add(this.overcast);
+
     // Lights
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true;
@@ -132,9 +138,14 @@ export class Environment {
   get hours() { return (this.time * 24) % 24; }
   get isNight() { return this.daylight < 0.25; }
 
-  update(dt, focus) {
+  // Total in-game hours since the start (day 1, 00:00 = 0)
+  get totalHours() { return (this.day - 1) * 24 + this.time * 24; }
+
+  // dt: real seconds (animation); gameDt: seconds of game time (larger while sleeping)
+  update(dt, focus, gameDt = dt) {
     this.elapsed += dt;
-    this.time += dt / DAY_LENGTH;
+    this.time += gameDt / DAY_LENGTH;
+    const w = this.weather;
     if (this.time >= 1) { this.time -= 1; this.day++; }
 
     const ang = (this.time - 0.25) * Math.PI * 2; // 0 at sunrise
@@ -156,11 +167,11 @@ export class Environment {
     if (sunH > -0.05) {
       this.lightDir.copy(this.sunDir);
       this.lightColor.setRGB(1, lerp(0.97, 0.62, warm), lerp(0.92, 0.38, warm));
-      this.sun.intensity = 3.2 * smoothstep(-0.05, 0.15, sunH);
+      this.sun.intensity = 3.2 * smoothstep(-0.05, 0.15, sunH) * (w ? w.cur.sun : 1);
     } else {
       this.lightDir.copy(moonDir);
       this.lightColor.setRGB(0.55, 0.65, 0.95);
-      this.sun.intensity = 0.35 * smoothstep(-0.05, 0.2, moonDir.y);
+      this.sun.intensity = 0.35 * smoothstep(-0.05, 0.2, moonDir.y) * (w ? Math.max(0.15, 1 - w.cur.cloud * 0.8) : 1);
     }
     this.sun.color.copy(this.lightColor);
     this.sun.position.copy(focus).addScaledVector(this.lightDir, 250);
@@ -175,7 +186,7 @@ export class Environment {
     this.sky.position.copy(focus);
 
     // Ambient
-    this.hemi.intensity = lerp(0.12, 0.45, daylight);
+    this.hemi.intensity = lerp(0.12, 0.45, daylight) * (w ? lerp(1, 0.8, w.cur.cloud) : 1);
     this.hemi.color.setRGB(lerp(0.35, 0.75, daylight), lerp(0.42, 0.85, daylight), lerp(0.7, 1.0, daylight));
     this.ambientColor.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
 
@@ -186,10 +197,27 @@ export class Environment {
     const fc = this.scene.fog.color;
     fc.copy(fogDay).lerp(fogSunset, warm * daylight * 0.8);
     fc.lerp(fogNight, 1 - daylight);
-    this.scene.fog.density = lerp(0.0035, 0.0022, daylight);
+    this.scene.fog.density = lerp(0.0035, 0.0022, daylight) * (w ? w.cur.fog : 1);
+    if (w) {
+      // Grey the fog under heavy cloud
+      fc.lerp(_c1.setRGB(0.42, 0.45, 0.48).multiplyScalar(0.15 + daylight * 0.85), clamp01(w.cur.cloud - 0.5) * 1.4);
+      u.cloudCoverage.value = w.cur.cloud;
+      u.cloudDensity.value = 0.4 + w.cur.cloud * 0.6;
+      eu.cloudCoverage.value = w.cur.cloud;
+      eu.cloudDensity.value = u.cloudDensity.value;
+      u.cloudSpeed.value = eu.cloudSpeed.value = 0.00002 + w.cur.wind * 0.000006;
+    }
 
     // Exposure: let the eye adapt a bit at night
-    this.renderer.toneMappingExposure = lerp(0.9, 0.5, daylight);
+    const gloom = w ? clamp01((w.cur.cloud - 0.45) / 0.55) : 0;
+    this.renderer.toneMappingExposure = lerp(0.9, 0.5, daylight) * lerp(1, 0.62, gloom);
+    u.rayleigh.value = eu.rayleigh.value = lerp(1.6, 0.5, gloom);
+    this.overcast.position.copy(focus);
+    this.overcastMat.opacity = gloom * 0.9;
+    this.overcastMat.color.setRGB(0.5, 0.53, 0.56).multiplyScalar(0.06 + daylight * 0.94);
+    this.starMat.opacity *= 1 - gloom;
+    this.moon.material.opacity *= 1 - gloom;
+    u.turbidity.value = eu.turbidity.value = lerp(4, 12, gloom);
 
     // Re-bake environment map every few seconds
     this.envTimer -= dt;
@@ -215,4 +243,5 @@ export class Environment {
 }
 
 const _v = new THREE.Vector3();
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const _c1 = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color();

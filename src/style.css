@@ -77,3 +77,24 @@ button:not(:disabled):hover { background: #e0c070; }
 .controls b { color: #f0d890; display: inline-block; min-width: 92px; }
 .tips { font-size: 13px; color: #999; margin-top: 18px; }
 #loading { color: #c8bb90; padding: 12px; }
+
+.stat .bar { position: relative; }
+.stat .bar .cap { position: absolute; inset: 0 auto 0 auto; right: 0; width: 0; background: repeating-linear-gradient(45deg, rgba(0,0,0,0.6) 0 4px, rgba(60,60,60,0.6) 4px 8px) !important; border-radius: 0; }
+.stat[data-stat=rest] .bar div { background: linear-gradient(90deg, #4a3a8a, #8f7ae0); }
+.stat .val { font-size: 12px; min-width: 48px; }
+#weather { font-size: 14px; opacity: 0.9; }
+#conditions { position: absolute; left: 20px; bottom: 205px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+#conditions div { background: rgba(0,0,0,0.4); padding: 3px 9px 3px 6px; border-radius: 4px; border-left: 3px solid #c8a85a; }
+#conditions div.bad { border-left-color: #e04545; color: #ffd0d0; }
+.slot .dur { position: absolute; left: 4px; right: 4px; bottom: 3px; height: 3px; background: rgba(0,0,0,0.5); border-radius: 2px; overflow: hidden; }
+.slot .dur div { height: 100%; background: #9ad06a; }
+.slot .fresh { position: absolute; top: 3px; right: 4px; width: 7px; height: 7px; border-radius: 50%; }
+#sleep { position: fixed; inset: 0; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 15px; color: #bbb; }
+#sleep-title { font-size: 34px; color: #e8e0c8; font-weight: 300; letter-spacing: 4px; }
+#sleep-time { font-size: 22px; margin: 10px 0; }
+#weight { float: right; color: #bbb; text-transform: none; letter-spacing: 0; }
+#weight.over { color: #e66; }
+.inv .meta { font-size: 10px; color: #999; margin-top: 2px; }
+.inv .acts { margin-top: 4px; display: flex; gap: 4px; justify-content: center; }
+.inv .acts button { padding: 2px 6px; font-size: 11px; font-weight: 600; }
+.inv .acts button.drop { background: #5a3a3a; color: #eee; }

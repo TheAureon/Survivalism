@@ -9,6 +9,7 @@
 <body>
   <canvas id="game"></canvas>
   <div id="underwater"></div>
+  <div id="sleep" class="hidden"><div><div id="sleep-title">Sleeping…</div><div id="sleep-time"></div><div class="hint">Press Z or Space to wake up</div></div></div>
   <div id="damage"></div>
   <div id="vignette"></div>
 
@@ -16,14 +17,16 @@
     <div id="crosshair"></div>
     <div id="prompt"></div>
     <div id="progress"><div></div></div>
-    <div id="clock"><span id="clock-day">Day 1</span><span id="clock-time">07:00</span></div>
+    <div id="clock"><span id="clock-day">Day 1</span><span id="clock-time">07:00</span><span id="weather"></span></div>
+    <div id="conditions"></div>
     <div id="compass"><div id="compass-strip"></div><div id="compass-mark"></div></div>
     <div id="stats">
       <div class="stat" data-stat="health"><span class="ico">❤</span><div class="bar"><div></div></div></div>
       <div class="stat" data-stat="food"><span class="ico">🍗</span><div class="bar"><div></div></div></div>
       <div class="stat" data-stat="water"><span class="ico">💧</span><div class="bar"><div></div></div></div>
-      <div class="stat" data-stat="stamina"><span class="ico">⚡</span><div class="bar"><div></div></div></div>
-      <div class="stat" data-stat="warmth"><span class="ico">🌡</span><div class="bar"><div></div></div></div>
+      <div class="stat" data-stat="rest"><span class="ico">😴</span><div class="bar"><div></div></div></div>
+      <div class="stat" data-stat="stamina"><span class="ico">⚡</span><div class="bar"><div class="cap"></div><div></div></div></div>
+      <div class="stat" data-stat="warmth"><span class="ico">🌡</span><div class="bar"><div></div></div><span class="val" id="body-temp"></span></div>
     </div>
     <div id="hotbar"></div>
     <div id="log"></div>
@@ -34,7 +37,7 @@
     <h2>Inventory &amp; Crafting <span class="hint">Tab to close</span></h2>
     <div class="cols">
       <div>
-        <h3>Backpack</h3>
+        <h3>Backpack <span id="weight"></span></h3>
         <div id="inv-items"></div>
       </div>
       <div>
@@ -55,9 +58,12 @@
         <div><b>Space</b> jump / swim up</div><div><b>Mouse</b> look</div>
         <div><b>Left click</b> attack / gather / use</div><div><b>E</b> interact (drink, pick, loot, cook)</div>
         <div><b>1-8 / Wheel</b> select item</div><div><b>Tab</b> inventory &amp; crafting</div>
-        <div><b>V</b> first / third person</div><div><b>M</b> mute · <b>Esc</b> pause</div>
+        <div><b>V</b> first / third person</div><div><b>Z</b> sleep / wake</div>
+        <div><b>M</b> mute · <b>Esc</b> pause</div>
       </div>
-      <p class="tips">Tips: punch trees and pick up sticks &amp; stones to start. Bushes give fibre. Drink at the shore. Night is cold and wolves roam — build a campfire.</p>
+      <p class="tips">You can't fell trees with bare hands: gather fallen sticks and loose stones, cut fibre from bushes, then craft an axe.
+        Untreated lake water can make you sick — boil it. Cook meat or get food poisoning. Stay dry and warm: rain and swimming soak you,
+        and wet clothes at night mean hypothermia. Fires need wood to keep burning. Rest when tired.</p>
     </div>
   </div>
 

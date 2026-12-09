@@ -45,6 +45,17 @@ export class Sound {
     this.fireGain.gain.value = 0;
     fsrc.connect(ff).connect(this.fireGain).connect(this.master);
     fsrc.start();
+    // Rain bed
+    const rsrc = ctx.createBufferSource();
+    rsrc.buffer = this.noise;
+    rsrc.loop = true;
+    const rf = ctx.createBiquadFilter();
+    rf.type = 'highpass';
+    rf.frequency.value = 900;
+    this.rainGain = ctx.createGain();
+    this.rainGain.gain.value = 0;
+    rsrc.connect(rf).connect(this.rainGain).connect(this.master);
+    rsrc.start();
     this.birdTimer = 3;
     this.howlTimer = 30;
   }
@@ -134,10 +145,15 @@ export class Sound {
     o.stop(t + 3.1);
   }
 
-  update(dt, { daylight, fireDist, underwater, wind = 1 }) {
+  vomit() { this.burst({ freq: 300, q: 0.7, dur: 0.6, gain: 0.3, attack: 0.05 }); this.tone({ f0: 160, f1: 90, dur: 0.5, gain: 0.15, type: 'sawtooth' }); }
+  thunder() { this.burst({ freq: 80, q: 0.4, type: 'lowpass', dur: 3.5, gain: 0.7, attack: 0.05 }); }
+
+  update(dt, { daylight, fireDist, underwater, wind = 1, rain = 0, sheltered = false }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const gust = 0.04 + (Math.sin(t * 0.3) * 0.5 + 0.5) * 0.05 * wind;
+    this.rainGain.gain.setTargetAtTime(underwater ? 0 : rain * (sheltered ? 0.12 : 0.22), t, 0.5);
+    if (rain > 0.8 && Math.random() < dt * 0.03) this.thunder();
+    const gust = (0.03 + (Math.sin(t * 0.3) * 0.5 + 0.5) * 0.04) * (0.5 + wind * 0.15);
     this.windGain.gain.setTargetAtTime(underwater ? 0.01 : gust, t, 0.5);
     this.windFilter.frequency.setTargetAtTime(underwater ? 150 : 300 + Math.sin(t * 0.21) * 150, t, 0.5);
     const fireVol = fireDist < 15 ? (1 - fireDist / 15) * 0.25 : 0;

@@ -8,6 +8,8 @@ const binding = new THREE.MeshStandardMaterial({ color: 0x3d3326, roughness: 1 }
 const meatMat = new THREE.MeshStandardMaterial({ color: 0xa8423a, roughness: 0.6 });
 const cookedMat = new THREE.MeshStandardMaterial({ color: 0x6b3a1e, roughness: 0.7 });
 const berryMat = new THREE.MeshStandardMaterial({ color: 0x9b1020, roughness: 0.35 });
+const leatherMat = new THREE.MeshStandardMaterial({ color: 0x7a5534, roughness: 0.8 });
+const spoiledMat = new THREE.MeshStandardMaterial({ color: 0x5d6b3a, roughness: 0.6 });
 const clothMat = new THREE.MeshStandardMaterial({ color: 0xd8d0bc, roughness: 1 });
 const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
 
@@ -70,9 +72,40 @@ export function createItemMesh(type) {
       g.add(top, flame, light);
       break;
     }
+    case 'water_dirty':
+    case 'water_clean': {
+      const pouch = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), leatherMat);
+      pouch.scale.set(1, 1.3, 0.7);
+      pouch.position.y = 0.08;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.06, 6), binding);
+      neck.position.y = 0.19;
+      g.add(pouch, neck);
+      break;
+    }
+    case 'splint': {
+      for (const sx of [-0.03, 0.03]) {
+        const st = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.35, 0.03), wood);
+        st.position.set(sx, 0.15, 0);
+        g.add(st);
+      }
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 8), clothMat);
+      w.position.y = 0.15;
+      g.add(w);
+      break;
+    }
+    case 'bedroll': {
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.4, 10), leatherMat);
+      r.rotation.z = Math.PI / 2;
+      r.position.y = 0.08;
+      g.add(r);
+      break;
+    }
     case 'raw_meat':
+    case 'spoiled_meat':
+    case 'burnt_meat':
     case 'cooked_meat': {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), type === 'raw_meat' ? meatMat : cookedMat);
+      const mat = { raw_meat: meatMat, cooked_meat: cookedMat, spoiled_meat: spoiledMat, burnt_meat: binding }[type];
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), mat);
       m.scale.set(1.3, 0.7, 1);
       m.position.y = 0.05;
       const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.14, 5), clothMat);
@@ -96,6 +129,7 @@ export function createItemMesh(type) {
       g.add(b);
       break;
     }
+    case 'shelter':
     case 'campfire': {
       for (let i = 0; i < 3; i++) {
         const l = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 5), wood);

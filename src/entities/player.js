@@ -92,6 +92,7 @@ export class Player {
     if (input.down('KeyS')) _wish.sub(_fwd);
     if (input.down('KeyD')) _wish.add(_right);
     if (input.down('KeyA')) _wish.sub(_right);
+    if (this.sleeping) _wish.set(0, 0, 0);
     const moving = _wish.lengthSq() > 0;
     if (moving) _wish.normalize();
 
@@ -100,7 +101,7 @@ export class Player {
     this.swimming = waterDepth > 1.3 && this.pos.y < WATER_LEVEL - 1.0;
 
     const wantSprint = input.down('ShiftLeft') || input.down('ShiftRight');
-    this.sprinting = wantSprint && moving && stats.stamina > 1 && !this.swimming && input.down('KeyW');
+    this.sprinting = wantSprint && moving && stats.canSprint && !this.swimming && input.down('KeyW') && !this.sleeping;
     let maxSpeed = this.swimming ? 2.6 : this.sprinting ? 7.5 : 4.2;
     if (!this.swimming && waterDepth > 0.4) maxSpeed *= 0.65; // wading
     maxSpeed *= stats.speedFactor;
@@ -124,7 +125,7 @@ export class Player {
       this.onGround = false;
     } else {
       this.vel.y -= GRAVITY * dt;
-      if (this.onGround && input.hit('Space') && stats.stamina > 5) {
+      if (this.onGround && input.hit('Space') && stats.stamina > 5 && stats.canJump && !this.sleeping) {
         this.vel.y = 7.2;
         this.onGround = false;
         stats.stamina -= 6;
@@ -201,9 +202,11 @@ export class Player {
   updateCamera(dt) {
     const cam = this.camera;
     if (this.mode === 'fp') {
-      const bob = this.onGround ? Math.sin(this.character.phase * 2) * 0.03 * Math.min(this.speed / 4, 1.5) : 0;
+      let bob = this.onGround ? Math.sin(this.character.phase * 2) * 0.03 * Math.min(this.speed / 4, 1.5) : 0;
+      if (this.limp && this.speed > 0.3) bob -= Math.max(0, Math.sin(this.character.phase)) * 0.07;
+      if (this.sleeping) bob = -1.35;
       cam.position.set(this.pos.x, this.pos.y + EYE + bob + (this.swimming ? 0.25 : 0), this.pos.z);
-      cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+      cam.rotation.set(this.pitch, this.yaw, (this.sway || 0) * Math.sin(performance.now() * 0.0007) * 0.03, 'YXZ');
       return;
     }
     // Third person: orbit behind over the right shoulder, pulled in by terrain / trees
