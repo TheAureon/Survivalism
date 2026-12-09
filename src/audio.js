@@ -1,0 +1,158 @@
+// Small procedural sound engine (WebAudio): wind, footsteps, hits, birds,
+// fire crackle and wolf howls. Nothing is loaded from files.
+export class Sound {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+  }
+
+  init() {
+    if (this.ctx) { this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = (this.ctx = new AC());
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.6;
+    this.master.connect(ctx.destination);
+
+    // White noise buffer shared by many sounds
+    const len = ctx.sampleRate * 2;
+    this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+
+    // Wind bed
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    this.windFilter = ctx.createBiquadFilter();
+    this.windFilter.type = 'bandpass';
+    this.windFilter.frequency.value = 400;
+    this.windFilter.Q.value = 0.6;
+    this.windGain = ctx.createGain();
+    this.windGain.gain.value = 0.05;
+    src.connect(this.windFilter).connect(this.windGain).connect(this.master);
+    src.start();
+
+    // Fire crackle bed
+    const fsrc = ctx.createBufferSource();
+    fsrc.buffer = this.noise;
+    fsrc.loop = true;
+    const ff = ctx.createBiquadFilter();
+    ff.type = 'lowpass';
+    ff.frequency.value = 700;
+    this.fireGain = ctx.createGain();
+    this.fireGain.gain.value = 0;
+    fsrc.connect(ff).connect(this.fireGain).connect(this.master);
+    fsrc.start();
+    this.birdTimer = 3;
+    this.howlTimer = 30;
+  }
+
+  setMuted(m) {
+    this.muted = m;
+    if (this.master) this.master.gain.value = m ? 0 : 0.6;
+  }
+
+  burst({ freq = 800, q = 1, type = 'bandpass', dur = 0.12, gain = 0.3, attack = 0.005 }) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + dur + 0.05);
+  }
+
+  tone({ f0, f1, dur, gain = 0.2, type = 'sine', attack = 0.01 }) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  step(surface, running) {
+    if (surface === 'water') this.burst({ freq: 900, q: 0.8, dur: 0.25, gain: 0.18, attack: 0.02 });
+    else this.burst({ freq: 300 + Math.random() * 200, q: 0.9, dur: running ? 0.09 : 0.12, gain: running ? 0.2 : 0.14 });
+  }
+
+  swing() { this.burst({ freq: 1500, q: 0.5, dur: 0.18, gain: 0.08, attack: 0.06 }); }
+  chop() { this.tone({ f0: 180, f1: 70, dur: 0.15, gain: 0.35 }); this.burst({ freq: 1200, q: 2, dur: 0.08, gain: 0.25 }); }
+  mine() { this.tone({ f0: 1400, f1: 900, dur: 0.12, gain: 0.12, type: 'triangle' }); this.burst({ freq: 3000, q: 1, dur: 0.07, gain: 0.25 }); }
+  hitFlesh() { this.burst({ freq: 250, q: 1, dur: 0.15, gain: 0.35 }); }
+  hurt() { this.tone({ f0: 220, f1: 140, dur: 0.25, gain: 0.2, type: 'sawtooth' }); }
+  pickup() { this.tone({ f0: 600, f1: 900, dur: 0.12, gain: 0.12, type: 'triangle' }); }
+  craft() { this.tone({ f0: 400, f1: 800, dur: 0.2, gain: 0.12, type: 'triangle' }); this.burst({ freq: 2000, dur: 0.1, gain: 0.1 }); }
+  eat() { for (let i = 0; i < 3; i++) setTimeout(() => this.burst({ freq: 1800, q: 3, dur: 0.06, gain: 0.15 }), i * 120); }
+  drink() { for (let i = 0; i < 3; i++) setTimeout(() => this.tone({ f0: 500, f1: 300, dur: 0.12, gain: 0.12 }), i * 200); }
+  treeFall() { this.tone({ f0: 120, f1: 40, dur: 1.2, gain: 0.3, attack: 0.2 }); this.burst({ freq: 400, q: 0.5, dur: 1.2, gain: 0.2, attack: 0.3 }); }
+
+  bird() {
+    const base = 2500 + Math.random() * 1800;
+    const n = 2 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) {
+      setTimeout(() => this.tone({ f0: base, f1: base * (0.7 + Math.random() * 0.6), dur: 0.09, gain: 0.04 }), i * 130);
+    }
+  }
+
+  howl() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(300, t);
+    o.frequency.linearRampToValueAtTime(520, t + 0.6);
+    o.frequency.linearRampToValueAtTime(480, t + 2.2);
+    o.frequency.linearRampToValueAtTime(320, t + 3);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.05, t + 0.5);
+    g.gain.linearRampToValueAtTime(0.04, t + 2.4);
+    g.gain.linearRampToValueAtTime(0, t + 3);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 3.1);
+  }
+
+  update(dt, { daylight, fireDist, underwater, wind = 1 }) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const gust = 0.04 + (Math.sin(t * 0.3) * 0.5 + 0.5) * 0.05 * wind;
+    this.windGain.gain.setTargetAtTime(underwater ? 0.01 : gust, t, 0.5);
+    this.windFilter.frequency.setTargetAtTime(underwater ? 150 : 300 + Math.sin(t * 0.21) * 150, t, 0.5);
+    const fireVol = fireDist < 15 ? (1 - fireDist / 15) * 0.25 : 0;
+    this.fireGain.gain.setTargetAtTime(fireVol * (0.6 + Math.random() * 0.8), t, 0.03);
+    if (fireVol > 0 && Math.random() < dt * 8) this.burst({ freq: 2500 + Math.random() * 2000, q: 4, dur: 0.03, gain: fireVol * 1.2 });
+
+    this.birdTimer -= dt;
+    if (this.birdTimer <= 0) {
+      this.birdTimer = 2 + Math.random() * 7;
+      if (daylight > 0.5 && !underwater) this.bird();
+    }
+    this.howlTimer -= dt;
+    if (this.howlTimer <= 0) {
+      this.howlTimer = 40 + Math.random() * 60;
+      if (daylight < 0.2) this.howl();
+    }
+  }
+}

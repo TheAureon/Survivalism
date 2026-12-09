@@ -1,0 +1,183 @@
+// Island terrain: height field, mesh and splat-blended material.
+import * as THREE from 'three';
+import { SimplexNoise, mulberry32, smoothstep, clamp } from '../noise.js';
+
+export const WORLD_SIZE = 1000;
+export const HALF = WORLD_SIZE / 2;
+export const SEGMENTS = 400;
+export const WATER_LEVEL = 0;
+const CELL = WORLD_SIZE / SEGMENTS;
+const N = SEGMENTS + 1;
+
+export class Terrain {
+  constructor(seed, textures) {
+    this.noise = new SimplexNoise(mulberry32(seed));
+    this.noise2 = new SimplexNoise(mulberry32(seed * 3 + 11));
+    this.heights = new Float32Array(N * N);
+    for (let iz = 0; iz < N; iz++) {
+      for (let ix = 0; ix < N; ix++) {
+        const x = ix * CELL - HALF, z = iz * CELL - HALF;
+        this.heights[iz * N + ix] = this.generate(x, z);
+      }
+    }
+    this.mesh = this.buildMesh(textures);
+    this.heightTexture = this.buildHeightTexture();
+  }
+
+  generate(x, z) {
+    const n = this.noise, n2 = this.noise2;
+    // Warp the coastline so the island is not a circle
+    const wx = x + n2.fbm(x * 0.003, z * 0.003, 3) * 120;
+    const wz = z + n2.fbm(x * 0.003 + 40, z * 0.003 - 17, 3) * 120;
+    const d = Math.hypot(wx, wz) / (HALF * 0.92);
+    const island = 1 - smoothstep(0.45, 1.0, d);
+
+    const base = n.fbm(x * 0.0022, z * 0.0022, 5) * 15 + 12;
+    const ridge = n.ridged(x * 0.0035 + 100, z * 0.0035 - 60, 5);
+    const mMask = smoothstep(0.0, 0.45, n2.fbm(x * 0.0016 + 70, z * 0.0016 + 20, 2));
+    const mountains = ridge * ridge * 95 * mMask;
+    const detail = n.noise2D(x * 0.04, z * 0.04) * 0.6 + n.noise2D(x * 0.13, z * 0.13) * 0.15;
+
+    let h = (base + mountains) * island + detail;
+    h = h * island + (1 - island) * -22;
+    // Gentle beaches: flatten the band just around sea level
+    if (h > -2 && h < 3) h = h * 0.6 + (h > 0 ? 0.4 : 0);
+    return h;
+  }
+
+  // Exact height of the rendered triangle mesh at (x, z)
+  heightAt(x, z) {
+    const gx = clamp((x + HALF) / CELL, 0, SEGMENTS - 1e-4);
+    const gz = clamp((z + HALF) / CELL, 0, SEGMENTS - 1e-4);
+    const ix = Math.floor(gx), iz = Math.floor(gz);
+    const fx = gx - ix, fz = gz - iz;
+    const H = this.heights;
+    const h00 = H[iz * N + ix], h10 = H[iz * N + ix + 1];
+    const h01 = H[(iz + 1) * N + ix], h11 = H[(iz + 1) * N + ix + 1];
+    if (fx + fz <= 1) return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
+    return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
+  }
+
+  normalAt(x, z, target = new THREE.Vector3()) {
+    const e = 1.0;
+    const hl = this.heightAt(x - e, z), hr = this.heightAt(x + e, z);
+    const hd = this.heightAt(x, z - e), hu = this.heightAt(x, z + e);
+    return target.set(hl - hr, 2 * e, hd - hu).normalize();
+  }
+
+  slopeAt(x, z) {
+    return 1 - this.normalAt(x, z, _n).y;
+  }
+
+  buildMesh(tex) {
+    const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, SEGMENTS, SEGMENTS);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, this.heights[i]);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, {
+        tGrass: { value: tex.grass }, tDirt: { value: tex.dirt }, tRock: { value: tex.rock },
+        tSand: { value: tex.sand }, tSnow: { value: tex.snow }, tMacro: { value: tex.macro },
+      });
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;')
+        .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+          vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          vWNorm = normalize(mat3(modelMatrix) * objectNormal);`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vWPos; varying vec3 vWNorm;
+          uniform sampler2D tGrass, tDirt, tRock, tSand, tSnow, tMacro;
+          vec3 tri(sampler2D t, vec2 uv) {
+            // two scales mixed to hide tiling
+            return mix(texture2D(t, uv).rgb, texture2D(t, uv * 0.21 + 0.37).rgb, 0.35);
+          }`)
+        .replace('#include <map_fragment>', `
+          vec2 uv = vWPos.xz * 0.22;
+          vec3 macro = texture2D(tMacro, vWPos.xz * 0.0021).rgb;
+          vec3 macro2 = texture2D(tMacro, vWPos.xz * 0.013).rgb;
+          float slope = 1.0 - normalize(vWNorm).y;
+          float h = vWPos.y + (macro2.g - 0.5) * 1.5;
+
+          vec3 cGrass = tri(tGrass, uv) * mix(vec3(0.8, 1.0, 0.75), vec3(1.1, 1.05, 0.8), macro.r);
+          vec3 cDirt = tri(tDirt, uv);
+          vec3 cRock = tri(tRock, vWPos.xz * 0.09 + vec2(0.0, vWPos.y * 0.09));
+          vec3 cSand = tri(tSand, uv * 0.7);
+          vec3 cSnow = texture2D(tSnow, uv).rgb;
+
+          vec3 col = cGrass;
+          float dirtW = smoothstep(0.62, 0.8, macro2.b) * 0.55 + smoothstep(0.2, 0.32, slope);
+          col = mix(col, cDirt, clamp(dirtW, 0.0, 1.0));
+          float rockW = smoothstep(0.32, 0.48, slope + (macro2.r - 0.5) * 0.2) + smoothstep(48.0, 62.0, h) * 0.6;
+          col = mix(col, cRock, clamp(rockW, 0.0, 1.0));
+          float sandW = 1.0 - smoothstep(0.7, 1.7, h);
+          col = mix(col, cSand, sandW);
+          float snowW = smoothstep(68.0, 80.0, h) * (1.0 - smoothstep(0.35, 0.6, slope));
+          col = mix(col, cSnow, snowW);
+          // Wet sand / underwater darkening
+          col *= mix(1.0, 0.6, 1.0 - smoothstep(-0.2, 0.6, vWPos.y));
+          col *= mix(0.88, 1.08, macro.g);
+          diffuseColor.rgb *= col;
+        `)
+        .replace('#include <roughnessmap_fragment>', `
+          float roughnessFactor = roughness;
+          roughnessFactor = mix(0.55, roughnessFactor, smoothstep(-0.3, 0.8, vWPos.y));`);
+    };
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    return mesh;
+  }
+
+  // RG half-float texture: R = height, G = grass density
+  buildHeightTexture() {
+    const data = new Uint16Array(N * N * 4);
+    const toHalf = THREE.DataUtils.toHalfFloat;
+    for (let iz = 0; iz < N; iz++) {
+      for (let ix = 0; ix < N; ix++) {
+        const i = iz * N + ix;
+        const x = ix * CELL - HALF, z = iz * CELL - HALF;
+        const h = this.heights[i];
+        const slope = this.slopeAt(x, z);
+        const dens = this.noise2.fbm(x * 0.02, z * 0.02, 2) * 0.5 + 0.6;
+        let g = (1 - smoothstep(0.2, 0.32, slope)) * smoothstep(1.5, 2.5, h) * (1 - smoothstep(45, 55, h));
+        g *= clamp(dens, 0, 1);
+        data[i * 4] = toHalf(h);
+        data[i * 4 + 1] = toHalf(g);
+        data[i * 4 + 2] = toHalf(0);
+        data[i * 4 + 3] = toHalf(1);
+      }
+    }
+    const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  grassDensityAt(x, z) {
+    const slope = this.slopeAt(x, z);
+    const h = this.heightAt(x, z);
+    return (1 - smoothstep(0.2, 0.32, slope)) * smoothstep(1.5, 2.5, h) * (1 - smoothstep(45, 55, h));
+  }
+
+  findSpawn(rand) {
+    for (let r = 0; r < 400; r += 4) {
+      for (let k = 0; k < 24; k++) {
+        const a = rand() * Math.PI * 2;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        const h = this.heightAt(x, z);
+        if (h > 4 && h < 20 && this.slopeAt(x, z) < 0.15) return new THREE.Vector3(x, h, z);
+      }
+    }
+    return new THREE.Vector3(0, this.heightAt(0, 0), 0);
+  }
+}
+
+const _n = new THREE.Vector3();
+export { CELL as TERRAIN_CELL, N as TERRAIN_N };

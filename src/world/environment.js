@@ -1,0 +1,218 @@
+// Sky, sun/moon lighting, fog, stars, water and the day/night cycle.
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { WORLD_SIZE, WATER_LEVEL } from './terrain.js';
+import { smoothstep, lerp, mulberry32 } from '../noise.js';
+
+export const DAY_LENGTH = 14 * 60; // seconds of real time per in-game day
+
+export class Environment {
+  constructor(renderer, scene, textures) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.time = 0.3; // 0..1, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset
+    this.day = 1;
+    this.elapsed = 0;
+
+    // Sky dome
+    this.sky = new Sky();
+    this.sky.scale.setScalar(4000);
+    const u = this.sky.material.uniforms;
+    u.turbidity.value = 4;
+    u.rayleigh.value = 1.6;
+    u.mieCoefficient.value = 0.004;
+    u.mieDirectionalG.value = 0.85;
+    u.cloudCoverage.value = 0.45;
+    u.cloudDensity.value = 0.5;
+    u.cloudScale.value = 0.00025;
+    u.cloudSpeed.value = 0.00003;
+    scene.add(this.sky);
+
+    // Separate scene used to bake the sky into an environment map
+    this.envScene = new THREE.Scene();
+    this.envSky = new Sky();
+    this.envSky.scale.setScalar(4000);
+    this.envSky.material.uniforms = THREE.UniformsUtils.clone(u);
+    this.envSky.material.uniforms.showSunDisc.value = 0;
+    this.envScene.add(this.envSky);
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.envRT = null;
+    this.envTimer = 0;
+
+    // Stars
+    const rand = mulberry32(99);
+    const starPos = [];
+    for (let i = 0; i < 2500; i++) {
+      const v = new THREE.Vector3(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1).normalize();
+      if (v.y < -0.1) { i--; continue; }
+      starPos.push(v.x * 1800, v.y * 1800, v.z * 1800);
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+    this.starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
+    this.stars = new THREE.Points(sg, this.starMat);
+    this.stars.renderOrder = -1;
+    scene.add(this.stars);
+
+    // Moon
+    this.moon = new THREE.Mesh(
+      new THREE.SphereGeometry(40, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xdfe6f0, fog: false, transparent: true })
+    );
+    scene.add(this.moon);
+
+    // Lights
+    this.sun = new THREE.DirectionalLight(0xffffff, 3);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70;
+    sc.near = 1; sc.far = 600;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.radius = 2;
+    this.sun.shadow.normalBias = 0.04;
+    scene.add(this.sun, this.sun.target);
+
+    this.hemi = new THREE.HemisphereLight(0xbfd8ff, 0x4a3f2a, 0.5);
+    scene.add(this.hemi);
+
+    scene.fog = new THREE.FogExp2(0xaac4dd, 0.0022);
+
+    this.sunDir = new THREE.Vector3();
+    this.lightDir = new THREE.Vector3(); // direction of the active shadow-casting light
+    this.lightColor = new THREE.Color();
+    this.ambientColor = new THREE.Color();
+
+    this.water = this.createWater(textures);
+    scene.add(this.water);
+
+    this.update(0, new THREE.Vector3());
+  }
+
+  createWater(textures) {
+    const geo = new THREE.PlaneGeometry(WORLD_SIZE * 4, WORLD_SIZE * 4, 1, 1);
+    geo.rotateX(-Math.PI / 2);
+    const normal = textures.waterNormal;
+    this.waterNormal2 = normal.clone();
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: 0x0d3b45,
+      roughness: 0.06,
+      metalness: 0.0,
+      normalMap: normal,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      transparent: true,
+      opacity: 0.86,
+      ior: 1.33,
+      specularIntensity: 1,
+      envMapIntensity: 1.2,
+    });
+    this.waterTime = { value: 0 };
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.tNormal2 = { value: this.waterNormal2 };
+      shader.uniforms.uTime = this.waterTime;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWaterPos;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWaterPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tNormal2;\nuniform float uTime;\nvarying vec3 vWaterPos;')
+        .replace('#include <normal_fragment_maps>', `
+          vec2 wuv = vWaterPos.xz;
+          vec3 n1 = texture2D( normalMap, wuv * 0.055 + vec2(uTime * 0.012, uTime * 0.006) ).xyz * 2.0 - 1.0;
+          vec3 n2 = texture2D( tNormal2, wuv * 0.019 + vec2(-uTime * 0.004, uTime * 0.007) ).xyz * 2.0 - 1.0;
+          vec3 n3 = texture2D( normalMap, wuv * 0.21 + vec2(uTime * -0.02, uTime * 0.017) ).xyz * 2.0 - 1.0;
+          vec3 mapN = normalize(vec3((n1.xy + n2.xy + n3.xy * 0.5) * normalScale, 1.0));
+          normal = normalize( tbn * mapN );`);
+    };
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = WATER_LEVEL;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  get hours() { return (this.time * 24) % 24; }
+  get isNight() { return this.daylight < 0.25; }
+
+  update(dt, focus) {
+    this.elapsed += dt;
+    this.time += dt / DAY_LENGTH;
+    if (this.time >= 1) { this.time -= 1; this.day++; }
+
+    const ang = (this.time - 0.25) * Math.PI * 2; // 0 at sunrise
+    this.sunDir.set(Math.cos(ang) * 0.85, Math.sin(ang), 0.35 + Math.cos(ang) * 0.1).normalize();
+    const sunH = this.sunDir.y;
+    const daylight = smoothstep(-0.12, 0.25, sunH);
+    this.daylight = daylight;
+
+    const u = this.sky.material.uniforms;
+    u.sunPosition.value.copy(this.sunDir);
+    u.time.value = this.elapsed;
+    const eu = this.envSky.material.uniforms;
+    eu.sunPosition.value.copy(this.sunDir);
+    eu.time.value = this.elapsed;
+
+    // Sun / moon light (single shadow-casting light)
+    const moonDir = _v.copy(this.sunDir).negate();
+    const warm = 1 - smoothstep(0.0, 0.35, sunH);
+    if (sunH > -0.05) {
+      this.lightDir.copy(this.sunDir);
+      this.lightColor.setRGB(1, lerp(0.97, 0.62, warm), lerp(0.92, 0.38, warm));
+      this.sun.intensity = 3.2 * smoothstep(-0.05, 0.15, sunH);
+    } else {
+      this.lightDir.copy(moonDir);
+      this.lightColor.setRGB(0.55, 0.65, 0.95);
+      this.sun.intensity = 0.35 * smoothstep(-0.05, 0.2, moonDir.y);
+    }
+    this.sun.color.copy(this.lightColor);
+    this.sun.position.copy(focus).addScaledVector(this.lightDir, 250);
+    this.sun.target.position.copy(focus);
+    // Snap shadow camera to texels to reduce shimmering
+    this.sun.target.updateMatrixWorld();
+
+    this.moon.position.copy(focus).addScaledVector(moonDir, 1600);
+    this.moon.material.opacity = 1 - daylight * 0.85;
+    this.stars.position.copy(focus);
+    this.starMat.opacity = 1 - smoothstep(0.0, 0.4, daylight);
+    this.sky.position.copy(focus);
+
+    // Ambient
+    this.hemi.intensity = lerp(0.12, 0.45, daylight);
+    this.hemi.color.setRGB(lerp(0.35, 0.75, daylight), lerp(0.42, 0.85, daylight), lerp(0.7, 1.0, daylight));
+    this.ambientColor.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
+
+    // Fog colour approximates the sky at the horizon
+    const fogDay = _c1.setRGB(0.66, 0.76, 0.86);
+    const fogSunset = _c2.setRGB(0.85, 0.6, 0.45);
+    const fogNight = _c3.setRGB(0.02, 0.03, 0.06);
+    const fc = this.scene.fog.color;
+    fc.copy(fogDay).lerp(fogSunset, warm * daylight * 0.8);
+    fc.lerp(fogNight, 1 - daylight);
+    this.scene.fog.density = lerp(0.0035, 0.0022, daylight);
+
+    // Exposure: let the eye adapt a bit at night
+    this.renderer.toneMappingExposure = lerp(0.9, 0.5, daylight);
+
+    // Re-bake environment map every few seconds
+    this.envTimer -= dt;
+    if (this.envTimer <= 0) {
+      this.envTimer = 2.5;
+      const rt = this.pmrem.fromScene(this.envScene, 0, 1, 5000);
+      if (this.envRT) this.envRT.dispose();
+      this.envRT = rt;
+      this.scene.environment = rt.texture;
+      this.scene.environmentIntensity = lerp(0.03, 0.22, daylight);
+    }
+
+    this.water.position.x = Math.round(focus.x / 50) * 50;
+    this.water.position.z = Math.round(focus.z / 50) * 50;
+    this.waterTime.value = this.elapsed;
+  }
+
+  clockString() {
+    const h = Math.floor(this.hours);
+    const m = Math.floor((this.hours - h) * 60);
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+}
+
+const _v = new THREE.Vector3();
+const _c1 = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color();
