@@ -147,14 +147,14 @@ export class UI {
       const mats = st.needs.filter((n) => n.kind === 'mat').map((n) => `<span class="${n.ok ? '' : 'miss'}">${n.text}</span>`).join(', ');
       const reqs = st.needs.filter((n) => n.kind !== 'mat' && !n.hidden).map((n) => `<span class="${n.ok ? 'okr' : 'miss'}">${n.text}</span>`).join(' · ');
       const busy = cr && cr.kind === 'craft' && cr.r === r;
-      const extra = [fmtTime(st.time)];
+      const extra = [r.build ? `${fmtTime(st.time)} of work once the materials are there` : fmtTime(st.time)];
       if (st.fail > 0.005) extra.push(`${Math.round(st.fail * 100)}% chance to fail`);
       return `<div class="recipe${st.ok ? '' : ' locked'}" title="${it.desc}${r.note ? ' ' + r.note : ''}"><div class="i">${icon(r.out)}</div>
-        <div class="info"><b>${it.name}</b> <span class="dim">${it.size.join('×')} · ${it.weight} kg</span>
+        <div class="info"><b>${it.name}</b> <span class="dim">${r.build ? 'built on site' : `${it.size.join('×')} · ${it.weight} kg`}</span>
         <div class="cost">${mats}</div>${reqs ? `<div class="reqs">Needs ${reqs}</div>` : ''}
         <div class="dim">${extra.join(' · ')}</div>
         ${busy ? `<div class="cbar"><div style="width:${(cr.t / cr.total) * 100}%"></div></div>` : ''}</div>
-        <button data-r="${i}" ${st.ok && !cr ? '' : 'disabled'}>${busy ? 'Working' : 'Craft'}</button></div>`;
+        <button data-r="${i}" ${st.ok && !cr ? '' : 'disabled'}>${busy ? 'Working' : r.build ? 'Build' : 'Craft'}</button></div>`;
     }).join('');
     for (const b of $('recipes').querySelectorAll('button')) b.onclick = () => this.onCraft?.(RECIPES[+b.dataset.r]);
     if (cr && cr.kind !== 'craft') {
@@ -372,6 +372,13 @@ export class UI {
     this.logEl.appendChild(d);
     setTimeout(() => d.remove(), 4000);
     while (this.logEl.children.length > 6) this.logEl.firstChild.remove();
+  }
+
+  hitMarker(head, kill) {
+    const el = $('hitmarker');
+    el.className = '';
+    void el.offsetWidth; // restart the animation
+    el.className = `show${head ? ' head' : ''}${kill ? ' kill' : ''}`;
   }
 
   hurt(amount) { this.damageFlash = Math.min(1, this.damageFlash + amount / 25); }

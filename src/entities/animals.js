@@ -145,8 +145,33 @@ export class Animal {
     this.radius = 0.5 * this.sp.scale;
     this.hurtFlash = 0;
     this.rand = rand;
+    this.bleed = 0;        // hp lost per second from open wounds
+    this.crippled = false; // leg wound: much slower
+    this.stagger = 0;      // seconds knocked off balance
+    this.windup = 0;       // wolf crouching before a lunge
+    this.deadHours = 0;
+    this.bloodAcc = 0;
+    this.bodyHits = 0;     // cuts and stabs that damage the hide
+  }
+
+  // Hit volumes in world space: [zone, x, y, z, radius]
+  zones() {
+    const sp = this.sp, s = this.root.scale.x, yaw = this.root.rotation.y;
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const by = sp.legLen + 0.12, half = sp.bodyLen / 2;
+    const head = this.kind === 'deer' ? [by + 0.6, half + 0.35] : [by + 0.2, half + 0.38];
+    const local = [
+      ['head', head[0], head[1], 0.17],
+      ['body', by, half * 0.75, 0.27], ['body', by, 0, 0.28], ['body', by, -half * 0.75, 0.26],
+      ['legs', sp.legLen * 0.45, half, 0.2], ['legs', sp.legLen * 0.45, -half, 0.2],
+    ];
+    return local.map(([z, y, f, r]) => [z, this.pos.x + sin * f * s, this.pos.y + y * s, this.pos.z + cos * f * s, r * s]);
   }
 }
+
+const ZONE_MULT = { head: 2.2, body: 1, legs: 0.6 };
+const bloodMat = new THREE.MeshBasicMaterial({ color: 0x4a0606, transparent: true, opacity: 0.85, depthWrite: false });
+const bloodGeo = new THREE.CircleGeometry(1, 7);
 
 export class Wildlife {
   constructor(scene, terrain, vegetation, seed = 77) {
@@ -155,6 +180,8 @@ export class Wildlife {
     this.veg = vegetation;
     this.rand = mulberry32(seed);
     this.animals = [];
+    this.blood = []; // { mesh, age }
+    this.events = [];
     for (let i = 0; i < 34; i++) this.spawn('deer');
     for (let i = 0; i < 10; i++) this.spawn('wolf');
   }
@@ -199,30 +226,31 @@ export class Wildlife {
     return this.animals.some((a) => a.alive && a.kind === 'wolf' && a.state === 'chase' && Math.hypot(a.pos.x - pos.x, a.pos.z - pos.z) < r);
   }
 
-  // Returns damage dealt to the player this frame
-  update(dt, player, env, campfires) {
-    let damage = 0;
-    this.bites = 0;
+  // Simulates animals. Returns events for the game to resolve:
+  // { type: 'bite', a } when a wolf's lunge reaches the player, { type: 'growl', a }
+  // when one crouches to lunge, { type: 'died', a } when one dies of its wounds.
+  update(dt, gh, player, env, campfires) {
+    const events = (this.events = []);
     const night = env.isNight;
     const p = player.pos;
+    this.updateBlood(dt);
     for (let i = this.animals.length - 1; i >= 0; i--) {
       const a = this.animals[i];
       const dx = p.x - a.pos.x, dz = p.z - a.pos.z;
       const dist = Math.hypot(dx, dz);
 
-      // Despawn very far animals and dead ones after a while
-      if ((!a.alive && (a.deadTime > 240 || a.harvested)) || dist > 420) {
+      // Carcasses rot away after about a day; far-away animals are recycled
+      if ((!a.alive && (a.deadHours > 30 || a.harvested)) || dist > 420) {
         this.scene.remove(a.root);
         this.animals.splice(i, 1);
         this.spawn(a.kind, p.x, p.z);
         continue;
       }
-      // Skip simulation far away
       a.root.visible = dist < 160;
       if (dist > 200 && a.alive) { a.stateTime -= dt; continue; }
 
       if (!a.alive) {
-        a.deadTime += dt;
+        a.deadHours += gh;
         a.speed = 0;
         a.root.rotation.z += (Math.PI / 2 - a.root.rotation.z) * Math.min(1, dt * 6);
         a.root.position.y = a.pos.y + 0.15;
@@ -231,8 +259,20 @@ export class Wildlife {
 
       a.stateTime -= dt;
       a.attackCooldown -= dt;
+      a.stagger = Math.max(0, a.stagger - dt);
+
+      // Open wounds bleed: the animal weakens and may die later, leaving a trail
+      if (a.bleed > 0) {
+        a.hp -= a.bleed * dt;
+        a.bleed = Math.max(0, a.bleed - dt * 0.004);
+        a.bloodAcc += dt * (0.4 + a.speed * 0.5) * Math.min(1, a.bleed * 2 + 0.3);
+        if (a.bloodAcc > 1) { a.bloodAcc = 0; this.dropBlood(a.pos.x, a.pos.z, 0.05 + Math.min(0.12, a.bleed * 0.1)); }
+        if (a.hp <= 0) { this.kill(a); events.push({ type: 'died', a }); continue; }
+      }
+
       const nearFire = campfires.some((f) => Math.hypot(f.x - a.pos.x, f.z - a.pos.z) < 12);
       const sneak = player.speed < 2.5 ? 0.6 : player.sprinting ? 1.4 : 1;
+      const weak = a.hp < a.sp.hp * 0.35;
 
       if (a.kind === 'deer') {
         if (dist < a.sp.sense * sneak || a.state === 'flee' && dist < a.sp.sense * 2.2) {
@@ -241,24 +281,47 @@ export class Wildlife {
           a.heading = Math.atan2(-dx, -dz) + Math.sin(a.phase * 0.3) * 0.4;
           a.targetSpeed = a.sp.run;
         }
+      } else if (weak && dist < 30) {
+        // A badly hurt wolf gives up and slinks away
+        a.state = 'flee';
+        a.windup = 0;
+        a.heading = Math.atan2(-dx, -dz);
+        a.targetSpeed = a.sp.run * 0.8;
+        a.stateTime = 4;
       } else {
         const aggro = (night ? 1.6 : 0.7) * a.sp.sense * sneak;
         if (player.alive && !nearFire && (dist < aggro || (a.state === 'chase' && dist < aggro * 2))) {
           a.state = 'chase';
           a.heading = Math.atan2(dx, dz);
-          a.targetSpeed = dist > 2 ? a.sp.run : 0;
-          if (dist < 2.2 && a.attackCooldown <= 0) {
-            a.attackCooldown = 1.3;
-            a.lunge = 0.4;
-            damage += a.sp.damage;
-            this.bites++;
+          if (a.windup > 0) {
+            // Crouched, about to spring: the player can see it coming
+            a.targetSpeed = 0;
+            a.windup -= dt;
+            if (a.windup <= 0) { a.lunge = 0.35; a.bitten = false; }
+          } else if (a.lunge > 0) {
+            a.targetSpeed = 0;
+            const step = Math.min(dist - 0.9, 6 * dt);
+            if (step > 0) { a.pos.x += (dx / dist) * step; a.pos.z += (dz / dist) * step; }
+            if (!a.bitten && a.lunge < 0.2) {
+              a.bitten = true;
+              if (dist < 2.1) events.push({ type: 'bite', a });
+            }
+          } else {
+            a.targetSpeed = dist > 2.3 ? a.sp.run : 0;
+            if (dist < 2.8 && a.attackCooldown <= 0 && a.stagger <= 0) {
+              a.windup = 0.55;
+              a.attackCooldown = 1.9;
+              events.push({ type: 'growl', a });
+            }
           }
         } else if (a.state === 'chase') {
           a.state = 'idle';
           a.stateTime = 2;
+          a.windup = 0;
         }
         if (nearFire && dist < 25) {
           a.state = 'flee';
+          a.windup = 0;
           a.heading = Math.atan2(-dx, -dz);
           a.targetSpeed = a.sp.walk * 3;
           a.stateTime = 3;
@@ -275,7 +338,10 @@ export class Wildlife {
         }
       }
 
-      a.speed += (a.targetSpeed - a.speed) * Math.min(1, dt * 3);
+      // Wounds slow it down; a leg wound most of all
+      let target = a.targetSpeed * (a.crippled ? 0.5 : 1) * (0.55 + 0.45 * Math.max(0, a.hp) / a.sp.hp);
+      if (a.stagger > 0) target = 0;
+      a.speed += (target - a.speed) * Math.min(1, dt * 3);
       const nx = a.pos.x + Math.sin(a.heading) * a.speed * dt;
       const nz = a.pos.z + Math.cos(a.heading) * a.speed * dt;
       const nh = this.terrain.heightAt(nx, nz);
@@ -289,7 +355,32 @@ export class Wildlife {
 
       this.animate(a, dt);
     }
-    return damage;
+    return events;
+  }
+
+  kill(a) {
+    a.alive = false;
+    a.state = 'dead';
+    a.windup = a.lunge = 0;
+    a.bleed = 0;
+  }
+
+  dropBlood(x, z, r) {
+    const m = new THREE.Mesh(bloodGeo, bloodMat);
+    m.rotation.set(-Math.PI / 2, 0, Math.random() * 6);
+    m.scale.set(r * (0.7 + Math.random() * 0.6), r, 1);
+    m.position.set(x + (Math.random() - 0.5) * 0.3, this.terrain.heightAt(x, z) + 0.03, z + (Math.random() - 0.5) * 0.3);
+    this.scene.add(m);
+    this.blood.push({ mesh: m, age: 0 });
+    if (this.blood.length > 220) this.scene.remove(this.blood.shift().mesh);
+  }
+
+  updateBlood(dt) {
+    for (let i = this.blood.length - 1; i >= 0; i--) {
+      const b = this.blood[i];
+      b.age += dt;
+      if (b.age > 600) { this.scene.remove(b.mesh); this.blood.splice(i, 1); }
+    }
   }
 
   animate(a, dt) {
@@ -316,37 +407,57 @@ export class Wildlife {
     const neckBase = a.kind === 'deer' ? 0.5 : 1.1;
     r.neck.rotation.x += ((grazing ? 2.0 : neckBase) - r.neck.rotation.x) * Math.min(1, dt * 2);
     r.tail.rotation.z = Math.sin(performance.now() * 0.006 + a.phase) * 0.2;
+    if (a.windup > 0) {
+      r.body.position.y -= 0.12;            // crouch, head low
+      r.neck.rotation.x += (1.5 - r.neck.rotation.x) * Math.min(1, dt * 10);
+    }
     if (a.lunge > 0) {
       a.lunge -= dt;
-      r.body.position.z = Math.sin((a.lunge / 0.4) * Math.PI) * 0.35;
+      r.body.position.z = Math.sin((Math.max(0, a.lunge) / 0.35) * Math.PI) * 0.45;
+      r.body.position.y += Math.sin((Math.max(0, a.lunge) / 0.35) * Math.PI) * 0.15;
     } else r.body.position.z = 0;
+    if (a.stagger > 0) r.body.rotation.z = Math.sin(a.stagger * 30) * 0.12;
+    else r.body.rotation.z = 0;
   }
 
-  // Melee hit test from the player's view ray
-  hit(origin, dir, reach, damage) {
-    let best = null, bestT = Infinity;
+  // First animal hit along a ray (melee reach or a projectile's path this frame)
+  rayHit(origin, dir, maxT) {
+    let best = null;
     for (const a of this.animals) {
-      if (!a.alive) continue;
-      const cx = a.pos.x, cy = a.pos.y + a.sp.legLen * a.sp.scale + 0.1, cz = a.pos.z;
-      const ox = cx - origin.x, oy = cy - origin.y, oz = cz - origin.z;
-      const t = ox * dir.x + oy * dir.y + oz * dir.z;
-      if (t < 0 || t > reach + 0.8) continue;
-      const px = origin.x + dir.x * t - cx, py = origin.y + dir.y * t - cy, pz = origin.z + dir.z * t - cz;
-      if (px * px + py * py * 2 + pz * pz < 0.8 * 0.8 && t < bestT) { best = a; bestT = t; }
-    }
-    if (!best) return null;
-    best.hp -= damage;
-    best.hurtFlash = 0.2;
-    if (best.hp <= 0) {
-      best.alive = false;
-      best.state = 'dead';
-    } else if (best.kind === 'deer') {
-      best.state = 'flee';
-      best.stateTime = 8;
-    } else {
-      best.state = 'chase';
+      if (!a.alive || !a.root.visible) continue;
+      if (Math.hypot(a.pos.x - origin.x, a.pos.z - origin.z) > maxT + 3) continue;
+      for (const [zone, x, y, z, r] of a.zones()) {
+        const ox = origin.x - x, oy = origin.y - y, oz = origin.z - z;
+        const b = ox * dir.x + oy * dir.y + oz * dir.z;
+        const c = ox * ox + oy * oy + oz * oz - r * r;
+        const disc = b * b - c;
+        if (disc < 0) continue;
+        const t = -b - Math.sqrt(disc);
+        const tt = t < 0 && c < 0 ? 0 : t;
+        if (tt < 0 || tt > maxT) continue;
+        if (!best || tt < best.t || (tt === best.t && zone === 'head')) best = { a, zone, t: tt };
+      }
     }
     return best;
+  }
+
+  // Apply a wound. sharp: cuts/stabs bleed; blunt blows to the head stun.
+  wound(a, damage, zone, { sharp = false } = {}) {
+    const dmg = damage * ZONE_MULT[zone];
+    a.hp -= dmg;
+    a.hurtFlash = 0.2;
+    a.stagger = Math.max(a.stagger, sharp ? 0.25 : zone === 'head' ? 0.9 : 0.4);
+    a.windup = 0;
+    if (sharp) {
+      a.bleed += dmg * (zone === 'body' ? 0.03 : 0.02);
+      if (zone === 'body') a.bodyHits++;
+    }
+    if (zone === 'legs' && dmg >= 8) a.crippled = true;
+    for (let i = 0; i < (sharp ? 3 : 1); i++) this.dropBlood(a.pos.x, a.pos.z, 0.08 + Math.random() * 0.06);
+    if (a.hp <= 0) { this.kill(a); return true; }
+    if (a.kind === 'deer') { a.state = 'flee'; a.stateTime = 25; a.targetSpeed = a.sp.run; }
+    else a.state = 'chase';
+    return false;
   }
 
   nearestCarcass(pos, r) {

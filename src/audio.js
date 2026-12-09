@@ -145,6 +145,9 @@ export class Sound {
     o.stop(t + 3.1);
   }
 
+  growl() { this.tone({ f0: 95, f1: 70, dur: 0.6, gain: 0.25, type: 'sawtooth', attack: 0.08 }); this.burst({ freq: 180, q: 0.8, dur: 0.5, gain: 0.15, attack: 0.1 }); }
+  block() { this.tone({ f0: 300, f1: 160, dur: 0.1, gain: 0.25, type: 'square' }); this.burst({ freq: 900, q: 1.5, dur: 0.08, gain: 0.25 }); }
+  throwWhoosh() { this.burst({ freq: 900, q: 0.4, dur: 0.3, gain: 0.12, attack: 0.08 }); }
   vomit() { this.burst({ freq: 300, q: 0.7, dur: 0.6, gain: 0.3, attack: 0.05 }); this.tone({ f0: 160, f1: 90, dur: 0.5, gain: 0.15, type: 'sawtooth' }); }
   thunder() { this.burst({ freq: 80, q: 0.4, type: 'lowpass', dur: 3.5, gain: 0.7, attack: 0.05 }); }
 

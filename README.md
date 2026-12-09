@@ -30,9 +30,10 @@ For a production build, run `npm run build`. The static site goes into `dist/`.
 | Shift | Sprint (uses stamina) |
 | Space | Jump, or swim up |
 | Mouse | Look |
-| Left click | Attack, chop or mine with the tool in your hands; eat, drink or apply what you're holding; place a kit |
-| E | Main interaction: drink, pick up (including items on the ground), pick berries, skin animals, add wood to a fire, sleep in a lean-to |
-| F | Second interaction: fill your waterskin, put meat on the fire or take it off, boil water |
+| Left mouse | Hold to wind up a swing, release to strike (a full wind-up hits hardest); eat, drink or apply what you're holding |
+| Right mouse | Guard: block bites, or brace a spear against a charging wolf. With a spear, stone or flake in hand, ready a throw; then left mouse throws it |
+| E | Main interaction: drink, pick up (including items on the ground), pick berries, butcher animals, add wood to a fire, bring materials to a building site and build, sleep in a lean-to |
+| F | Second interaction: light a fire, fill your waterskin, put meat on the fire or take it off, boil water |
 | Z | Sleep / wake up |
 | 1–8 / mouse wheel | Take a quick-slot item into your hands (press again to put it away) |
 | H | Put away what you're holding |
@@ -59,12 +60,27 @@ The game aims for realistic survival rather than an arcade health bar.
 - **Tools.** You can't fell trees or break rock with your bare hands. Start with fallen sticks, loose stones and bush fibre. Knap a sharp flake, then make a knife, an axe or a pickaxe (see Crafting). Tools wear out and break, and torches burn down. You need a blade to skin an animal, and a blade cuts twice as much fibre from a bush.
 - **Weight.** You can carry 25 kg comfortably. Over that you move slower and tire faster, and well over it you can't sprint or jump.
 
+## Combat and hunting
+- **Swings.** Hold the left mouse button to wind up, then release to strike. A tap is a weak, quick blow and a full wind-up does about 2.5× the damage. Heavier weapons wind up and recover more slowly and use more stamina. Holding a raised weapon tires you. When you're exhausted, freezing or sleep-deprived you hit weaker.
+- **Hit zones.** Animals have a head, a body and legs.
+  - Head hits do 2.2× damage, and blunt blows there stun.
+  - Leg wounds cripple, so the animal limps and can't run fast.
+  - Cuts and stabs from blades, spears or a pickaxe make the animal bleed.
+- **Wounded animals.** A bleeding animal runs off, slows down and leaves a blood trail you can follow. It may collapse later from its wounds. A badly hurt wolf gives up and slinks away.
+- **Wolves telegraph their attacks.** A wolf crouches (with a growl) before it lunges. You can step out of reach or guard (right mouse) facing it.
+  - A block with a tool cuts the bite to a quarter. Bare arms only halve it.
+  - Each block costs stamina, and with none left the wolf breaks through.
+  - A wolf that lunges onto a braced spear impales itself.
+  - Bites from behind hurt more.
+- **Throwing.** Hold the right mouse button with a spear, stone or flake in your hands, then click the left button to throw. Thrown items fly in a real arc, so aim above distant targets. They land where they hit, and you have to go and pick them up.
+- **Butchering** is a timed job that needs a blade: about 30 minutes with a knife, 45 with a flake and over an hour with an axe or spear. A knife gets more meat. A body cut up by many blows loses some of its hide. Carcasses go off after about 10 hours (the meat spoils) and rot away after about a day.
+
 ## Inventory
 Space is limited as well as weight, so you have to choose what to carry.
 
 - **Grids.** Every item has a size (a stone is 1×1, branches 1×2, an axe 1×3, a hide 2×2, a spear 1×6) and has to fit in a grid. You start with only 4×2 pockets.
 - **Equipment.** You have three slots:
-  - **Hands** hold one item of any size. A spear, a lean-to kit or a hide you can't fit anywhere else you carry in your hands, and then you can't use a tool.
+  - **Hands** hold one item of any size. A spear, a bedroll or a hide you can't fit anywhere else you carry in your hands, and then you can't use a tool.
   - **Back** holds a woven pack (5×4 storage) or a hide backpack (6×6).
   - **Body** holds the fur coat. It's only warm while you wear it, and it adds 4×2 pockets.
 - **Stacks and instances.** Stacks are small and realistic (3 branches, 3 stones, 15 handfuls of fibre, 1 piece of meat). Every item has its own condition and freshness, and each waterskin knows how much water it holds and whether that water was boiled.
@@ -90,6 +106,12 @@ Crafting works from real materials and tools, and it takes time.
 - **Time.** Recipes take game time, from 5 minutes for a torch to 4 hours for the fur coat. While you work, time runs 12× faster, so you get hungry, thirsty and cold, fires burn down and food spoils. Moving, being attacked or losing your light stops the work.
 - **Failure.** Knapping and shaping stone heads can fail and waste the stone. The failure chance is shown on each recipe.
 - **Skill.** Every craft adds experience. More skill means less failure, faster work and better tools. Crude tools start at lower condition and wear out sooner; fine work lasts longer. You keep your skill when you die. Cold hands and exhaustion slow you down, and cold also makes failure more likely.
+- **Building.** Fire rings and lean-tos are built where they will stand.
+  1. Choose Build in the crafting list.
+  2. Pick a spot: the preview turns red on slopes, in water or too close to other things.
+  3. Bring the materials to the site and press E to add them. Anything on the ground nearby counts too.
+  4. Do the work (E). A lean-to needs an axe.
+- **Fire.** A new fire ring is laid but not lit, and adding wood never lights a fire. Light it (F) with a **bow drill** and a bit of plant fibre as tinder, or from a burning torch. The bow drill can fail: rain, wind, wet clothes, cold hands and low skill all make the ember less likely to catch. Shelter from a lean-to helps. Torches are lit from a fire when you make them.
 - **Repair and salvage.** Repair hafted tools with cordage. Each repair lowers the most the tool can be restored to, so it wears out for good eventually. You can take crafted items apart to get back about half the materials. Spent edges and worn stone heads are lost.
 
 ## Project layout

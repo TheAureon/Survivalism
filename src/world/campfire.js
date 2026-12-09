@@ -100,9 +100,14 @@ export class Campfire {
     return 24 * strength * Math.max(0, Math.min(1, 1 - (d - 1.2) / 5.5));
   }
 
+  // Wood alone doesn't light a fire: it needs an ember or a flame
   addFuel(hours) {
     this.fuel = Math.min(MAX_FUEL, this.fuel + hours);
-    this.lit = true;
+  }
+
+  ignite() {
+    this.lit = this.fuel > 0;
+    return this.lit;
   }
 
   addMeat() {

@@ -177,6 +177,12 @@ export class Character {
       rz = -0.2;
       this.spine.rotation.y += Math.sin(at * Math.PI) * -0.3;
     }
+    const g = this.guard || 0;
+    if (g > 0 && !(this.attack > 0.35)) {
+      // Guard: weapon raised in front; aiming: arm drawn back over the shoulder
+      rsh = THREE.MathUtils.lerp(rsh, this.aimPose ? -2.9 : -1.3, g);
+      rel = THREE.MathUtils.lerp(rel, this.aimPose ? -0.6 : -1.2, g);
+    }
     this.armR.sh.rotation.set(rsh, 0, rz);
     this.armR.el.rotation.x = rel;
 
@@ -239,8 +245,14 @@ export class ViewModel {
       this.base.z
     );
     let rx = 0, ry = 0, rz = 0, dz = 0;
+    const g = this.guard || 0;
+    if (g > 0) {
+      if (this.aimPose) { rx = 0.5 * g; dz = 0.12 * g; this.group.position.y += 0.08 * g; }
+      else { rx = -0.25 * g; rz = 0.9 * g; this.group.position.x -= 0.18 * g; this.group.position.y += 0.1 * g; }
+    }
     if (this.attack > 0) {
       const at = this.attack;
+      rz = 0;
       if (at < 0.35) { const u = at / 0.35; rx = u * 0.9; dz = u * 0.05; }
       else if (at < 0.6) { const u = (at - 0.35) / 0.25; rx = 0.9 - u * 2.1; ry = u * 0.4; dz = 0.05 - u * 0.15; }
       else { const u = (at - 0.6) / 0.4; rx = -1.2 * (1 - u); ry = 0.4 * (1 - u); dz = -0.1 * (1 - u); }

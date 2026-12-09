@@ -139,6 +139,24 @@ export function createItemMesh(type) {
       }
       break;
     }
+    case 'bow_drill': {
+      // Curved bow with its string, spindle and a small hearth board
+      const bow = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.014, 5, 14, Math.PI * 0.7), wood);
+      bow.rotation.z = Math.PI / 2 - Math.PI * 0.35;
+      bow.position.set(0.05, 0.2, 0);
+      g.add(bow);
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.46, 4), binding);
+      cord.position.set(-0.17, 0.2, 0);
+      g.add(cord);
+      const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 6), wood);
+      spindle.position.set(-0.05, 0.12, 0.06);
+      g.add(spindle);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.02), wood);
+      board.position.set(0.1, 0.05, 0.08);
+      g.add(board);
+      g.traverse((o) => { o.castShadow = true; });
+      break;
+    }
     case 'cordage': {
       // A coil of twisted cord
       const cord = new THREE.MeshStandardMaterial({ color: 0x9a8a55, roughness: 1 });

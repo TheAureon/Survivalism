@@ -101,10 +101,11 @@ export class Player {
     this.swimming = waterDepth > 1.3 && this.pos.y < WATER_LEVEL - 1.0;
 
     const wantSprint = input.down('ShiftLeft') || input.down('ShiftRight');
-    this.sprinting = wantSprint && moving && stats.canSprint && !this.swimming && input.down('KeyW') && !this.sleeping;
+    this.sprinting = wantSprint && moving && stats.canSprint && !this.swimming && input.down('KeyW') && !this.sleeping && !this.blocking && !this.aiming;
     let maxSpeed = this.swimming ? 2.6 : this.sprinting ? 7.5 : 4.2;
     if (!this.swimming && waterDepth > 0.4) maxSpeed *= 0.65; // wading
     maxSpeed *= stats.speedFactor;
+    if (this.blocking || this.aiming) maxSpeed *= 0.55;
 
     // Slope slows uphill movement
     if (this.onGround && moving) {

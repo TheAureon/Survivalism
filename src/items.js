@@ -28,8 +28,10 @@ export const ITEMS = {
   pickaxe: { name: 'Stone Pickaxe', size: [2, 3], stack: 1, weight: 2, tool: true, durability: 90, desc: 'Breaks rock into usable stone.' },
   spear: { name: 'Spear', size: [1, 6], stack: 1, weight: 1.5, tool: true, blade: true, durability: 40, desc: 'Long reach, heavy damage. Too long for most packs — carry it in your hands.' },
   torch: { name: 'Torch', size: [1, 2], stack: 1, weight: 0.5, tool: true, durability: 240, desc: 'Light and a little warmth. Burns ~4 hours in your hands.' },
-  campfire: { name: 'Campfire Kit', size: [2, 2], stack: 1, weight: 6, placeable: true, desc: 'Stones and kindling for a fire ring (2h of fuel).' },
-  shelter: { name: 'Lean-to Kit', size: [3, 3], stack: 1, weight: 8, placeable: true, desc: 'Poles and boughs for a lean-to: keeps rain off, blocks wind, good sleep.' },
+  // Structures: built on site, never carried
+  campfire: { name: 'Fire Ring', size: [2, 2], stack: 1, weight: 0, structure: true, desc: 'A ring of stones with a laid fire. Light it with a bow drill and tinder, or a burning torch.' },
+  shelter: { name: 'Lean-to', size: [3, 3], stack: 1, weight: 0, structure: true, desc: 'A pole frame thatched with boughs: keeps rain off, blocks wind, good sleep.' },
+  bow_drill: { name: 'Bow Drill', size: [1, 3], stack: 1, weight: 0.5, tool: true, durability: 12, desc: 'Bow, spindle and hearth board. With dry tinder and effort it makes an ember. Harder in wind and rain.' },
   bedroll: { name: 'Bedroll', size: [3, 2], stack: 1, weight: 2.5, desc: 'Sleep anywhere in relative comfort (must be carried).' },
   woven_pack: { name: 'Woven Pack', size: [3, 3], stack: 1, weight: 1, slot: 'back', grid: [5, 4], desc: 'A basket pack of woven fibre. 5×4 storage when worn on your back.' },
   hide_pack: { name: 'Hide Backpack', size: [3, 4], stack: 1, weight: 2.5, slot: 'back', grid: [6, 6], desc: 'A sturdy hide backpack. 6×6 storage when worn on your back.' },
@@ -47,16 +49,17 @@ export const RECIPES = [
   { out: 'axe', time: 45, cost: { stone: 2, wood: 1, cordage: 2 }, tools: ['blade'], fail: 0.25, note: 'Shaping the head may fail.' },
   { out: 'pickaxe', time: 60, cost: { stone: 3, wood: 1, cordage: 2 }, tools: ['blade'], fail: 0.25, note: 'Shaping the head may fail.' },
   { out: 'spear', time: 40, cost: { wood: 2, flake: 1, cordage: 1 }, tools: ['blade'], fire: true, note: 'The shaft is fire-hardened.' },
-  { out: 'torch', time: 5, cost: { wood: 1, fiber: 2 } },
+  { out: 'torch', time: 5, cost: { wood: 1, fiber: 2 }, fire: true, note: 'Lit from a fire.' },
+  { out: 'bow_drill', time: 30, cost: { wood: 2, cordage: 1 }, tools: ['blade'] },
   { out: 'bandage', time: 10, cost: { fiber: 3 } },
   { out: 'splint', time: 15, cost: { wood: 2, cordage: 1 }, tools: ['blade'] },
   { out: 'waterskin', time: 60, cost: { leather: 1, cordage: 1 }, tools: ['blade'] },
-  { out: 'campfire', time: 20, cost: { wood: 4, stone: 5, fiber: 1 } },
+  { out: 'campfire', time: 15, cost: { stone: 6, wood: 3, fiber: 1 }, build: true, note: 'Built on site. The wood laid in it burns for about 1.5 hours once lit.' },
   { out: 'woven_pack', time: 150, cost: { fiber: 10, cordage: 4, wood: 2 } },
   { out: 'hide_pack', time: 180, cost: { leather: 3, cordage: 4, wood: 2 }, tools: ['blade'] },
   { out: 'bedroll', time: 90, cost: { leather: 2, fiber: 6, cordage: 2 }, tools: ['blade'] },
   { out: 'fur_coat', time: 240, cost: { leather: 4, cordage: 3 }, tools: ['blade'] },
-  { out: 'shelter', time: 120, cost: { wood: 9, cordage: 4, fiber: 6 }, tools: ['axe'], note: 'Poles are cut with an axe.' },
+  { out: 'shelter', time: 120, cost: { wood: 9, cordage: 4, fiber: 6 }, tools: ['axe'], build: true, note: 'Built on site; poles are cut to length with an axe.' },
 ];
 
 // What it takes to repair a tool (restores condition, but each repair lowers
@@ -268,7 +271,7 @@ export class Inventory {
 
   autoQuick(item) {
     const def = ITEMS[item.id];
-    if (!(def.tool || def.placeable || def.capacity || def.treats)) return;
+    if (!(def.tool || def.capacity || def.treats)) return;
     if (this.quick.includes(item.uid)) return;
     const free = this.quick.indexOf(null);
     if (free >= 0) this.quick[free] = item.uid;

@@ -6,10 +6,12 @@ import { Vegetation } from './world/vegetation.js';
 import { Grass } from './world/grass.js';
 import { Campfire, MAX_FUEL, BOIL_TIME } from './world/campfire.js';
 import { Shelter } from './world/shelter.js';
+import { Site, buildGhost } from './world/sites.js';
 import { Weather } from './world/weather.js';
 import { Player } from './entities/player.js';
 import { Wildlife } from './entities/animals.js';
 import { Input } from './input.js';
+import { createItemMesh } from './entities/tools.js';
 import { Inventory, ITEMS, RECIPES, REPAIRS, TOOL_STATS, QUICK_SLOTS, CARRY_LIMIT, spoil } from './items.js';
 import { GroundItems } from './world/ground.js';
 import { buildIcons } from './icons.js';
@@ -22,10 +24,14 @@ const SEED = 20261209;
 const SLEEP_SPEED = 40; // game time runs this many times faster while asleep
 const CRAFT_SPEED = 12; // ...and while you're busy crafting
 const BLADES = ['knife', 'flake', 'axe', 'spear']; // best cutting tool first
+// Throwable items: launch speed (m/s), damage at full speed, sharp point?
+const THROWN = { spear: { speed: 24, dmg: 34, sharp: true }, stone: { speed: 19, dmg: 9, sharp: false }, flake: { speed: 15, dmg: 5, sharp: true } };
+const BITE = 13;
 const NO_DISMANTLE = new Set(['bandage', 'torch', 'cordage', 'flake', 'leather']);
 const WATER_TEMP = 13; // °C
 const TREES = new Set(['pine', 'oak', 'birch']);
 const params = new URLSearchParams(location.search);
+const _up = new THREE.Vector3(0, 1, 0);
 
 function fmtMinutes(m) {
   m = Math.ceil(m);
@@ -133,6 +139,14 @@ class Game {
 
     this.attackTimer = 0;
     this.attackCooldown = 0;
+    this.attackPower = 1;
+    this.charge = null;     // LMB held: { t, wind } winding up a swing
+    this.blocking = false;
+    this.aiming = false;
+    this.guard = 0;         // 0..1 guard/aim pose blend
+    this.projectiles = [];  // thrown items in flight
+    this.sites = [];        // structures being built
+    this.placing = null;    // { r, ghost } while choosing where to build
     this.attackApplied = true;
     this.useCooldown = 0;
     this.drinkCooldown = 0;
@@ -217,6 +231,7 @@ class Game {
 
   die() {
     this.running = false;
+    this.cancelPlacement();
     this.endSleep(null);
     // Everything you carried stays where you fell
     const p = this.player.pos;
@@ -315,12 +330,12 @@ class Game {
   }
 
   // Wear down a specific tool instance; it breaks at zero condition
-  wearItem(item, amount = 1) {
+  wearItem(item, amount = 1, loose = false) {
     if (!item || item.cond == null) return;
     const before = item.cond;
     item.cond -= amount / ITEMS[item.id].durability;
     if (item.cond <= 0) {
-      this.inv.destroy(item);
+      if (!loose) this.inv.destroy(item);
       this.ui.log(item.id === 'torch' ? 'Your torch burned out.' : `Your ${ITEMS[item.id].name} broke!`);
     } else if (Math.floor(before * 20) !== Math.floor(item.cond * 20)) this.inv.changed();
   }
@@ -417,6 +432,10 @@ class Game {
     }
     if (r.fire) needs.push({ text: 'next to a fire', ok: this.nearLitFire(), kind: 'fire' });
     needs.push({ text: 'light to see by', ok: this.hasLight(), kind: 'light', hidden: this.hasLight() });
+    if (r.build) {
+      // Laying out a site needs nothing: materials are brought to it later
+      return { ok: this.hasLight(), place: true, needs, time: r.time * this.workFactor(), fail: 0 };
+    }
     return { ok: needs.every((n) => n.ok), needs, time: r.time * this.workFactor(), fail: this.failChance(r) };
   }
 
@@ -429,6 +448,7 @@ class Game {
   }
 
   startCraft(r) {
+    if (r.build) return this.startPlacement(r);
     const st = this.recipeStatus(r);
     if (!st.ok) return this.hint('craft', `You need ${st.needs.filter((n) => !n.ok).map((n) => n.text).join(', ')}.`);
     this.startJob({ kind: 'craft', r, total: st.time, label: ITEMS[r.out].name });
@@ -480,6 +500,9 @@ class Game {
     if (c.t < c.total) return;
     this.cancelCraft();
     if (c.kind === 'craft') this.finishCraft(c);
+    else if (c.kind === 'butcher') this.finishButcher(c);
+    else if (c.kind === 'build') this.finishBuild(c);
+    else if (c.kind === 'ignite') this.finishIgnite(c);
     else if (c.kind === 'repair') this.finishRepair(c.item);
     else this.finishDismantle(c);
   }
@@ -703,32 +726,54 @@ class Game {
     let action2 = null;  // F
 
     if (carcass) {
-      prompt = `[E] Skin the ${carcass.kind}`;
-      action = () => {
-        const blade = this.findTool('blade');
-        if (!blade) return this.hint('skin', 'You need a blade to skin it — knap a sharp flake from a stone.');
-        carcass.harvested = true;
-        this.gain('raw_meat', carcass.sp.meat);
-        this.gain('hide', carcass.sp.hide);
-        this.wearItem(blade, 2);
-        this.sound.hitFlesh();
-      };
+      const age = carcass.deadHours > 20 ? ', rotting' : carcass.deadHours > 10 ? ', going off' : '';
+      prompt = `[E] Butcher the ${carcass.kind}${age}`;
+      action = () => this.startButcher(carcass);
+    } else if (this.siteNear()) {
+      const site = this.siteNear();
+      const name = ITEMS[site.kind].name;
+      if (!site.complete) {
+        const miss = site.missing();
+        const canAdd = miss.some(([id]) => this.have(id) > 0);
+        prompt = `${name} site — needs ${miss.map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}` + (canAdd ? '   [E] Add materials' : '');
+        action = () => this.deliver(site);
+      } else {
+        const tools = (site.r.tools || []).filter((t) => !this.findTool(t));
+        prompt = tools.length ? `${name} site — you need a ${ITEMS[tools[0]].name} to build it` : `[E] Build the ${name} (${fmtMinutes(site.r.time * this.workFactor())})`;
+        action = () => this.startBuild(site);
+      }
+      {
+        const back = Object.values(site.have).some((n) => n > 0);
+        if (back) {
+          prompt += '   [F] Take materials back';
+          action2 = () => {
+            for (const [id, n] of Object.entries(site.have)) if (n) this.inv.add(id, n);
+            site.remove();
+            this.sites = this.sites.filter((o) => o !== site);
+          };
+        } else {
+          prompt += '   [F] Remove site';
+          action2 = () => { site.remove(); this.sites = this.sites.filter((o) => o !== site); };
+        }
+      }
     } else if (fire) {
       const lines = [];
       if (inv.count('wood') && fire.fuel < MAX_FUEL - 0.5) {
-        lines.push(fire.lit ? `[E] Add wood (fuel ${fire.fuel.toFixed(1)}h)` : '[E] Rekindle fire (wood + fibre)');
+        lines.push(`[E] Add wood (${fire.fuel.toFixed(1)}h of fuel)`);
         action = () => {
-          if (!fire.lit) {
-            if (!inv.count('fiber')) return this.hint('tinder', 'You need plant fibre as tinder to relight it.');
-            inv.remove('fiber');
-          }
           inv.remove('wood');
           fire.addFuel(1.2);
           this.sound.chop();
         };
-      } else lines.push(fire.lit ? `Fire: ${fire.fuel.toFixed(1)}h of fuel` : 'The fire is out — bring wood');
+      } else lines.push(fire.lit ? `Fire: ${fire.fuel.toFixed(1)}h of fuel` : fire.fuel > 0.05 ? 'The fire is laid but not lit' : 'The fire is out — bring wood');
       const state = fire.meatState;
-      if (state && state !== 'cooking') {
+      if (!fire.lit) {
+        if (fire.fuel > 0.05) {
+          const how = inv.handsId === 'torch' ? 'from your torch' : `with the bow drill (${Math.round(this.igniteChance(fire) * 100)}% chance)`;
+          lines.push(`[F] Light it ${how}`);
+          action2 = () => this.startIgnite(fire);
+        }
+      } else if (state && state !== 'cooking') {
         lines.push(`[F] Take ${state === 'burnt' ? 'charred' : 'cooked'} meat`);
         action2 = () => this.takeMeat(fire);
       } else if (fire.boiling && fire.boiling.t >= BOIL_TIME) {
@@ -814,7 +859,6 @@ class Game {
       else if (it.capacity) prompt = inv.hands.water ? `[LMB] Drink (${inv.hands.boiled ? 'boiled' : 'untreated'})` : 'Waterskin is empty';
       else if (it.treats) prompt = `[LMB] Apply ${it.name}`;
       else if (id === 'bedroll') prompt = '[LMB] Sleep';
-      else if (it.placeable) prompt = `[LMB] Place ${it.name}`;
     }
     this.ui.setPrompt(prompt);
     if (this.useCooldown > 0) return;
@@ -830,69 +874,106 @@ class Game {
     this.sound.pickup();
   }
 
+  // ---------- combat ----------
+  // Swing timing and cost depend on what you swing: heavier is slower and more tiring
+  weaponWeight() {
+    const id = this.inv.handsId;
+    return id && ITEMS[id].tool ? ITEMS[id].weight : 0.4;
+  }
+
   handlePrimary(dt) {
     const item = this.inv.hands;
     const id = item?.id;
     const it = id ? ITEMS[id] : null;
+    const inp = this.input;
     this.attackCooldown -= dt;
     this.useCooldown -= dt;
     this.drinkCooldown -= dt;
+    const busy = !!(this.swap || this.crafting);
+    const st = this.stats;
 
-    if ((this.input.mouse.left || this.input.mouse.leftPressed) && this.attackCooldown <= 0) {
-      if (this.swap) return;
-      if (it && (it.food || it.capacity || it.treats || id === 'bedroll')) {
-        if (this.input.mouse.leftPressed) { this.useItem(item); this.attackCooldown = 0.6; }
-        return;
-      }
-      if (it && it.placeable) {
-        if (this.input.mouse.leftPressed) this.place(item);
-        return;
-      }
-      if (it && !it.tool) {
-        if (this.input.mouse.leftPressed) this.hint('hands', `Your hands are full (${it.name}). [H] put away · [G] drop`);
-        return;
-      }
-      // Swing
-      if (this.stats.stamina < 3) return this.hint('tired', 'Too exhausted to swing.');
-      const tool = this.heldTool();
-      this.attackCooldown = tool === 'spear' ? 0.85 : tool === 'none' ? 0.55 : 0.7;
-      this.attackTimer = 0.0001;
-      this.attackApplied = false;
-      this.stats.stamina = Math.max(0, this.stats.stamina - (tool === 'none' ? 3 : 6));
-      this.sound.swing();
+    // Right mouse: guard (block / brace a spear) or ready a throw
+    const right = inp.mouse.right && inp.enabled && !busy && this.attackTimer === 0;
+    this.aiming = right && !!THROWN[id];
+    this.blocking = right && (id === 'spear' || !THROWN[id]) && st.stamina > 2 && (!it || it.tool);
+    if (this.blocking) st.stamina = Math.max(0, st.stamina - 2 * dt);
+    this.player.blocking = this.blocking;
+    this.player.aiming = this.aiming;
+    this.guard += ((right ? 1 : 0) - this.guard) * Math.min(1, dt * 10);
+    for (const r of [this.player.character, this.player.viewModel]) { r.guard = this.guard; r.aimPose = this.aiming; }
+
+    const pressed = inp.mouse.leftPressed;
+    if (pressed && this.aiming && this.attackCooldown <= 0) { this.throwItem(item); return this.animateAttack(dt); }
+    if (busy) { this.charge = null; return this.animateAttack(dt); }
+    if (it && (it.food || it.capacity || it.treats || id === 'bedroll')) {
+      if (pressed && this.attackCooldown <= 0) { this.useItem(item); this.attackCooldown = 0.6; }
+      return this.animateAttack(dt);
+    }
+    if (it && !it.tool) {
+      if (pressed) this.hint('hands', `Your hands are full (${it.name}). [H] put away · [G] drop`);
+      return this.animateAttack(dt);
     }
 
-    if (this.attackTimer > 0) {
-      this.attackTimer += dt / 0.55;
-      if (!this.attackApplied && this.attackTimer > 0.45) {
-        this.attackApplied = true;
-        this.applyHit();
-      }
-      if (this.attackTimer >= 1) this.attackTimer = 0;
+    // Hold to wind up, release to swing: a full wind-up hits much harder
+    if (!this.charge && (pressed || inp.mouse.left) && this.attackCooldown <= 0 && this.attackTimer === 0 && !this.blocking) {
+      if (st.stamina < 4) this.hint('tired', 'Too exhausted to swing.');
+      else this.charge = { t: 0, wind: 0.3 + this.weaponWeight() * 0.3 };
     }
-    this.player.character.attack = this.attackTimer;
-    this.player.viewModel.attack = this.attackTimer;
+    if (this.charge) {
+      this.charge.t += dt;
+      if (this.charge.t > this.charge.wind) st.stamina = Math.max(0, st.stamina - 1.5 * dt); // holding a raised weapon tires you
+      if (!inp.mouse.left) {
+        const power = 0.35 + 0.65 * Math.min(1, this.charge.t / this.charge.wind);
+        const w = this.weaponWeight();
+        this.charge = null;
+        this.attackPower = power;
+        this.attackTimer = 0.35;
+        this.attackApplied = false;
+        this.attackCooldown = 0.2 + w * 0.22;
+        st.stamina = Math.max(0, st.stamina - (2 + w * 3) * (0.4 + power));
+        this.sound.swing();
+      }
+    }
+    this.animateAttack(dt);
   }
 
-  applyHit() {
+  animateAttack(dt) {
+    let shown = this.attackTimer;
+    if (this.attackTimer > 0) {
+      this.attackTimer += dt / (0.35 + this.weaponWeight() * 0.12);
+      if (!this.attackApplied && this.attackTimer > 0.45) {
+        this.attackApplied = true;
+        this.applyHit(this.attackPower);
+      }
+      if (this.attackTimer >= 1) this.attackTimer = 0;
+      shown = this.attackTimer;
+    } else if (this.charge) shown = 0.35 * Math.min(1, this.charge.t / this.charge.wind) || 0.0001;
+    this.player.character.attack = shown;
+    this.player.viewModel.attack = shown;
+  }
+
+  applyHit(power = 1) {
     const tool = this.heldTool();
     const [treeDmg, rockDmg, creatureDmg, reach] = TOOL_STATS[tool];
-    const weak = (this.stats.stamina < 10 ? 0.5 : 1) * (this.stats.rest < 15 ? 0.75 : 1);
-    const a = this.wildlife.hit(this.rayOrigin(), this.player.lookDir(), reach, creatureDmg * weak);
-    if (a) {
-      this.sound.hitFlesh();
+    const st = this.stats;
+    const weak = (st.stamina < 10 ? 0.55 : 1) * (st.rest < 15 ? 0.75 : 1) * (st.bodyTemp < 35 ? 0.8 : 1);
+    const hit = this.wildlife.rayHit(this.rayOrigin(), this.player.lookDir(), reach);
+    if (hit) {
+      const sharp = !!ITEMS[tool]?.blade || tool === 'pickaxe';
+      this.strike(hit.a, hit.zone, creatureDmg * weak * power, sharp);
       if (tool !== 'none') this.wearTool(tool);
-      if (!a.alive) this.ui.log(`You killed a ${a.kind}. [E] to skin it.`);
+      else if (Math.random() < 0.3) { st.damage(2, 'hurt themself'); this.hint('fist', 'Punching an animal hurts your knuckles.'); }
       return;
     }
     const o = this.findTarget();
     if (!o) return;
+    const work = weak * (0.5 + 0.5 * power);
     if (o.pickup) { this.veg.remove(o, 400); this.gain(o.resource, o.amount); this.sound.pickup(); return; }
     if (o.kind === 'rock') {
       this.sound.mine();
       if (rockDmg < 0.5) return this.hint('rock', 'You need a pickaxe to break rock. Look for loose stones on the ground.');
       this.wearTool(tool);
-      o.hp -= rockDmg * weak;
+      o.hp -= rockDmg * work;
       if (Math.random() < 0.5 * rockDmg) this.gain('stone', 1);
       if (o.hp <= 0) { this.veg.remove(o, 1200); this.gain('stone', 2 + Math.floor(o.scale * 2)); }
     } else if (o.kind === 'bush') {
@@ -905,7 +986,7 @@ class Game {
       this.sound.chop();
       if (treeDmg < 0.5) return this.hint('tree', "You can't fell a tree with that. Craft a stone axe; gather fallen sticks for now.");
       this.wearTool(tool);
-      o.hp -= treeDmg * weak;
+      o.hp -= treeDmg * work;
       if (Math.random() < 0.2) this.gain('wood', 1);
       if (o.hp <= 0) {
         this.veg.remove(o, 1500);
@@ -915,27 +996,282 @@ class Game {
     }
   }
 
-  place(item) {
-    const id = item.id;
+  // Wound an animal and tell the player what happened
+  strike(a, zone, dmg, sharp) {
+    const killed = this.wildlife.wound(a, dmg, zone, { sharp });
+    this.sound.hitFlesh();
+    this.ui.hitMarker(zone === 'head', killed);
+    a.lastHitByPlayer = this.env.totalHours;
+    if (killed) this.ui.log(`You killed the ${a.kind}${zone === 'head' ? ' with a blow to the head' : ''}. [E] to butcher it.`);
+    else if (zone === 'legs' && a.crippled) this.hint('cripple', `You wounded its leg — the ${a.kind} is limping.`, 2);
+    else if (a.bleed > 0.25 && a.kind === 'deer') this.hint('trail', 'The deer is bleeding badly. Follow the blood trail.', 4);
+  }
+
+  throwItem(item) {
+    const spec = THROWN[item.id];
+    if (this.stats.stamina < 6) return this.hint('tired', 'Too exhausted to throw.');
+    this.stats.stamina -= 4 + ITEMS[item.id].weight * 4;
+    this.inv.destroy(item);
+    const dir = this.player.lookDir();
+    const pos = this.rayOrigin().addScaledVector(dir, 0.4);
+    const mesh = createItemMesh(item.id);
+    mesh.traverse((o) => { if (o.isLight) o.visible = false; });
+    this.scene.add(mesh);
+    this.projectiles.push({ item, spec, pos, vel: dir.clone().multiplyScalar(spec.speed), mesh, life: 6 });
+    this.attackCooldown = 0.6;
+    this.attackTimer = 0.4;
+    this.attackApplied = true;
+    this.sound.throwWhoosh();
+  }
+
+  updateProjectiles(dt) {
+    const dir = new THREE.Vector3();
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.projectiles[i];
+      pr.life -= dt;
+      pr.vel.y -= 9.8 * dt;
+      pr.vel.multiplyScalar(1 - 0.02 * dt); // a little air drag
+      const step = pr.vel.length() * dt;
+      dir.copy(pr.vel).normalize();
+      let stop = null;
+      const hit = this.wildlife.rayHit(pr.pos, dir, step);
+      if (hit) {
+        const dmg = pr.spec.dmg * Math.min(1, pr.vel.length() / pr.spec.speed);
+        this.strike(hit.a, hit.zone, dmg, pr.spec.sharp);
+        if (ITEMS[pr.item.id].durability) this.wearItem(pr.item, 2, true);
+        stop = pr.pos.clone().addScaledVector(dir, hit.t);
+      } else {
+        const next = pr.pos.clone().addScaledVector(dir, step);
+        if (next.y <= this.terrain.heightAt(next.x, next.z) + 0.02) stop = next;
+        else if (this.veg.query(next.x, next.z, 0.15, []).some((o) => o.radius > 0 && next.y < o.y + (o.kind === 'rock' ? o.scale : 6))) {
+          stop = pr.pos;
+          if (ITEMS[pr.item.id].durability) this.wearItem(pr.item, 1, true);
+        }
+        pr.pos.copy(next);
+      }
+      if (stop || pr.life <= 0) {
+        const at = stop || pr.pos;
+        this.scene.remove(pr.mesh);
+        this.projectiles.splice(i, 1);
+        if (pr.item.cond == null || pr.item.cond > 0) this.ground.drop(pr.item, at.x, at.z, 0.2);
+        continue;
+      }
+      pr.mesh.position.copy(pr.pos);
+      pr.mesh.quaternion.setFromUnitVectors(_up, dir);
+    }
+  }
+
+  // A wolf's lunge reaches you: block, brace a spear, or take the bite
+  resolveBite(a) {
+    const p = this.player.pos;
+    const look = this.player.lookDir();
+    const tx = a.pos.x - p.x, tz = a.pos.z - p.z, tl = Math.hypot(tx, tz) || 1;
+    const ll = Math.hypot(look.x, look.z) || 1;
+    const facing = (tx * look.x + tz * look.z) / (tl * ll) > 0.55;
+    const st = this.stats;
+    const held = this.inv.hands;
+    if (this.blocking && facing) {
+      if (held?.id === 'spear') {
+        this.wearItem(held, 2);
+        st.stamina = Math.max(0, st.stamina - 6);
+        this.strike(a, 'body', 40, true);
+        this.ui.log(`The wolf ran onto your braced spear!`);
+        return;
+      }
+      const absorb = held ? 0.25 : 0.55;
+      st.stamina -= 14;
+      this.sound.block();
+      if (held) this.wearItem(held, 1);
+      if (st.stamina > 0) {
+        a.stagger = 0.6;
+        return this.takeBite(BITE * absorb, false, 'You block the bite.');
+      }
+      st.stamina = 0;
+      return this.takeBite(BITE * 0.8, true, 'The wolf breaks through your guard!');
+    }
+    this.takeBite(BITE * (facing ? 1 : 1.35), true, facing ? null : 'Bitten from behind!');
+  }
+
+  takeBite(dmg, canBleed, msg) {
+    this.stats.damage(dmg, 'were killed by wolves');
+    if (canBleed && Math.random() < 0.55) { this.stats.bleed(0.35); this.hint('bleed', 'The bite tore your skin — you are bleeding!', 2); }
+    else if (msg) this.hint('bite', msg, 1);
+    this.ui.hurt(dmg);
+    this.sound.hurt();
+    this.cancelCraft('You are attacked!');
+    this.charge = null;
+    if (this.sleeping) this.endSleep('You are attacked!');
+  }
+
+  // Butchering is skilled, slow work: a knife is far better than a flake or an axe
+  startButcher(a) {
+    const blade = this.findTool('blade');
+    if (!blade) return this.hint('skin', 'You need a blade to butcher it. Knap a sharp flake from a stone.');
+    const base = { knife: 30, flake: 45 }[blade.id] ?? 70;
+    this.startJob({ kind: 'butcher', a, blade, total: base * (a.kind === 'wolf' ? 0.8 : 1) * this.workFactor(), label: `Butchering the ${a.kind}` });
+  }
+
+  finishButcher(c) {
+    const a = c.a;
+    if (a.harvested || a.alive) return;
+    a.harvested = true;
+    const knife = c.blade.id === 'knife';
+    this.wearItem(c.blade, Math.round(c.total / 15));
+    const meat = Math.max(1, a.sp.meat + (knife ? 1 : 0) - (a.bodyHits > 3 ? 1 : 0));
+    const hide = a.deadHours > 20 ? 0 : Math.max(0, a.sp.hide - (a.bodyHits > 2 ? 1 : 0) - (knife ? 0 : Math.random() < 0.4 ? 1 : 0));
+    this.gain(a.deadHours > 10 ? 'spoiled_meat' : 'raw_meat', meat);
+    this.gain('hide', hide);
+    this.skill += (1 - this.skill) * 0.015;
+    this.sound.hitFlesh();
+    if (hide < a.sp.hide) this.ui.log(a.deadHours > 20 ? 'The hide had already rotted.' : 'Part of the hide was too cut up to keep.');
+  }
+
+  // ---------- building ----------
+  startPlacement(r) {
+    if (this.crafting) return this.hint('craft', 'You are already working on something.');
+    this.cancelPlacement();
+    const ghost = buildGhost(r.out, this.textures);
+    this.scene.add(ghost);
+    this.placing = { r, ghost };
+    if (this.ui.inventoryOpen) {
+      this.ui.toggleInventory(false);
+      this.input.enabled = true;
+      this.input.lock();
+    }
+    this.ui.log(`Choose where to build the ${ITEMS[r.out].name}: [LMB] place, [RMB] cancel.`);
+  }
+
+  cancelPlacement() {
+    if (!this.placing) return;
+    this.scene.remove(this.placing.ghost);
+    this.placing = null;
+  }
+
+  // Where a structure would go and whether the ground there is suitable
+  placementAt(kind) {
     const dir = this.player.lookDir();
     const len = Math.hypot(dir.x, dir.z) || 1;
-    const dist = id === 'shelter' ? 3 : 2.2;
+    const dist = kind === 'shelter' ? 3 : 2.2;
     const x = this.player.pos.x + (dir.x / len) * dist;
     const z = this.player.pos.z + (dir.z / len) * dist;
     const y = this.terrain.heightAt(x, z);
-    if (y < WATER_LEVEL + 0.3 || this.terrain.slopeAt(x, z) > (id === 'shelter' ? 0.2 : 0.35)) return this.hint('place', "Can't place that here — find flatter, dry ground.");
-    if (this.veg.query(x, z, id === 'shelter' ? 1.8 : 1).some((o) => o.radius > 0)) return this.hint('place', 'Too close to something.');
-    this.inv.destroy(item);
-    if (id === 'campfire') {
-      this.campfires.push(new Campfire(this.scene, x, y, z));
-      this.ui.log('Fire lit with ~2 hours of fuel. Add wood [E] to keep it burning.');
+    const yaw = Math.atan2(this.player.pos.x - x, this.player.pos.z - z); // open side faces you
+    let err = null;
+    if (y < WATER_LEVEL + 0.3 || this.terrain.slopeAt(x, z) > (kind === 'shelter' ? 0.2 : 0.35)) err = 'Find flatter, dry ground.';
+    else if (this.veg.query(x, z, kind === 'shelter' ? 1.8 : 1).some((o) => o.radius > 0)) err = 'Too close to something.';
+    else if ([...this.sites, ...this.campfires, ...this.shelters].some((o) => Math.hypot(o.x - x, o.z - z) < (kind === 'shelter' ? 2.6 : 1.6))) err = 'Too close to another structure.';
+    return { x, y, z, yaw, err };
+  }
+
+  updatePlacement() {
+    const pl = this.placing;
+    if (!pl) return false;
+    const at = this.placementAt(pl.r.out);
+    pl.ghost.position.set(at.x, at.y, at.z);
+    pl.ghost.rotation.y = at.yaw;
+    pl.ghost.userData.mat.color.set(at.err ? 0xe05a40 : 0x9adf7a);
+    this.ui.setPrompt(at.err ? `${at.err}   [RMB] cancel` : `[LMB] Lay out the ${ITEMS[pl.r.out].name}   [RMB] cancel`);
+    if (this.input.mouse.right || this.input.hit('Escape')) { this.cancelPlacement(); return true; }
+    if (this.input.mouse.leftPressed) {
+      if (at.err) { this.hint('place', at.err, 1); return true; }
+      this.sites.push(new Site(this.scene, this.textures, pl.r, at.x, at.y, at.z, at.yaw));
+      this.cancelPlacement();
+      this.sound.craft();
+      this.ui.log('Site laid out. Bring the materials and press [E] to add them, then [E] to build.');
+      this.attackCooldown = 0.4;
+    }
+    return true;
+  }
+
+  siteNear() {
+    const p = this.player.pos;
+    let best = null, bd = 2.8;
+    for (const s of this.sites) {
+      const d = Math.hypot(s.x - p.x, s.z - p.z);
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best;
+  }
+
+  // Bring everything useful you carry (and anything lying nearby) to the site
+  deliver(site) {
+    let moved = 0;
+    for (const [id, n] of site.missing()) {
+      const k = Math.min(n, this.have(id));
+      if (!k) continue;
+      this.consumeMaterial(id, k);
+      site.have[id] += k;
+      moved += k;
+    }
+    site.refresh();
+    if (moved) this.sound.chop();
+    else this.hint('site', `Still needed: ${site.missing().map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}.`);
+  }
+
+  startBuild(site) {
+    for (const t of site.r.tools || []) {
+      if (!this.findTool(t)) return this.hint('craft', `You need ${t === 'blade' ? 'a blade' : `a ${ITEMS[t].name}`} to build this.`);
+    }
+    this.startJob({ kind: 'build', site, total: site.r.time * this.workFactor(), label: `Building the ${ITEMS[site.kind].name}` });
+  }
+
+  finishBuild(c) {
+    const s = c.site;
+    if (!this.sites.includes(s)) return;
+    for (const t of s.r.tools || []) this.wearItem(this.findTool(t), Math.max(1, Math.round(s.r.time / 20)));
+    s.remove();
+    this.sites = this.sites.filter((o) => o !== s);
+    if (s.kind === 'campfire') {
+      const f = new Campfire(this.scene, s.x, s.y, s.z);
+      f.lit = false;
+      f.fuel = s.r.cost.wood * 0.5;
+      this.campfires.push(f);
+      this.ui.log('The fire ring is ready. Light it [F] with a bow drill and tinder, or a burning torch.');
     } else {
-      // Open side faces the player
-      const yaw = Math.atan2(this.player.pos.x - x, this.player.pos.z - z);
-      this.shelters.push(new Shelter(this.scene, this.textures, x, y, z, yaw));
+      this.shelters.push(new Shelter(this.scene, this.textures, s.x, s.y, s.z, s.yaw));
       this.ui.log('Lean-to built. Sleep and shelter from rain under it.');
     }
+    this.skill += (1 - this.skill) * 0.03;
     this.sound.craft();
+  }
+
+  // ---------- fire starting ----------
+  igniteChance(fire) {
+    const sheltered = this.shelters.some((s) => s.near(fire.x, fire.z, 3.5));
+    let k = 0.45 + 0.4 * this.skill;
+    if (!sheltered) k *= 1 - this.weather.rain * 0.7;
+    if (this.weather.wind > 8 && !sheltered) k *= 0.7;
+    if (this.stats.wetness > 60) k *= 0.6;
+    if (this.stats.bodyTemp < 35.5) k *= 0.7;
+    return Math.max(0.03, Math.min(0.95, k));
+  }
+
+  startIgnite(fire) {
+    if (fire.fuel <= 0.05) return this.hint('fire', 'There is no wood in the fire ring. Add wood first [E].');
+    if (this.inv.handsId === 'torch') {
+      fire.ignite();
+      this.sound.chop();
+      return this.ui.log('You light the fire from your torch.');
+    }
+    const drill = this.findTool('bow_drill');
+    if (!drill) return this.hint('fire', 'You need a bow drill (or a burning torch) to light a fire.');
+    if (!this.inv.count('fiber')) return this.hint('fire', 'You need dry plant fibre as tinder.');
+    this.startJob({ kind: 'ignite', fire, drill, total: 12 * this.workFactor(), label: 'Working the bow drill' });
+  }
+
+  finishIgnite(c) {
+    const chance = this.igniteChance(c.fire);
+    this.inv.remove('fiber', 1);
+    this.wearItem(c.drill, 1);
+    this.stats.stamina = Math.max(0, this.stats.stamina - 15);
+    if (Math.random() < chance && c.fire.ignite()) {
+      this.skill += (1 - this.skill) * 0.02;
+      this.sound.chop();
+      this.ui.log('The ember catches the tinder — the fire is lit.');
+    } else {
+      this.skill += (1 - this.skill) * 0.008;
+      this.ui.log(this.weather.rain > 0.3 ? 'The tinder is too damp. The ember dies.' : 'The ember dies before it catches. Try again.');
+    }
   }
 
   handleKeys() {
@@ -987,8 +1323,10 @@ class Game {
       this.player.update(dt, this.input, this.stats);
       this.target = this.findTarget();
       this.groundTarget = this.ground.pick(this.rayOrigin(), this.player.lookDir(), 2.8);
-      this.handleInteract();
-      this.handlePrimary(dt);
+      if (!this.updatePlacement()) {
+        this.handleInteract();
+        this.handlePrimary(dt);
+      }
       this.updateSwap(dt);
       this.updateCraft(gameDt);
     } else {
@@ -999,17 +1337,13 @@ class Game {
     this.player.sway = this.stats.rest < 15 || this.stats.cond.foodPoisoning > 0 ? 1 : 0;
 
     const litFires = this.campfires.filter((f) => f.lit);
-    const dmg = this.wildlife.update(dt, this.player, this.env, litFires);
-    if (dmg > 0) {
-      this.stats.damage(dmg, 'were killed by wolves');
-      for (let i = 0; i < this.wildlife.bites; i++) {
-        if (Math.random() < 0.55) { this.stats.bleed(0.35); this.hint('bleed', 'The bite tore your skin — you are bleeding!', 2); }
-      }
-      this.ui.hurt(dmg);
-      this.sound.hurt();
-      this.cancelCraft('You are attacked!');
-      if (this.sleeping) this.endSleep('You are attacked!');
+    for (const e of this.wildlife.update(dt, gh, this.player, this.env, litFires)) {
+      const d = Math.hypot(e.a.pos.x - p.x, e.a.pos.z - p.z);
+      if (e.type === 'bite') this.resolveBite(e.a);
+      else if (e.type === 'growl') { this.sound.growl(); if (d < 6) this.hint('growl', 'The wolf crouches to lunge. Block [RMB] or get out of the way!', 6); }
+      else if (e.type === 'died' && e.a.lastHitByPlayer != null && d < 80) this.ui.log(`The wounded ${e.a.kind} has collapsed somewhere nearby.`);
     }
+    this.updateProjectiles(dt);
     this.player.alive = this.stats.alive;
 
     // Thermal context
