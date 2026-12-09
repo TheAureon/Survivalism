@@ -168,30 +168,90 @@ class Game {
   setupMenus() {
     const menu = document.getElementById('menu');
     const play = document.getElementById('play');
+    const nav = document.getElementById('title-nav');
+    menu.classList.remove('loading');
     document.getElementById('loading').classList.add('hidden');
-    play.classList.remove('hidden');
+    nav.classList.remove('hidden');
+    this.started = false;
+    this.titleTime = 0;
+    // Before the first start the camera flies over the island and the
+    // survivor stands visible on the shore
+    this.player.character.setLayer(0);
+    this.player.viewModel.group.visible = false;
+
+    const buttons = nav.querySelectorAll('button[data-panel]');
+    const closePanels = () => {
+      for (const b of buttons) b.classList.remove('active');
+      for (const el of menu.querySelectorAll('.title-panel')) el.classList.remove('open');
+    };
+    for (const btn of buttons) {
+      btn.onclick = () => {
+        const panel = document.getElementById('panel-' + btn.dataset.panel);
+        const open = !panel.classList.contains('open');
+        closePanels();
+        if (open) { panel.classList.add('open'); btn.classList.add('active'); }
+      };
+    }
+    const start = () => {
+      closePanels();
+      if (!this.started) {
+        this.started = true;
+        this.player.setMode(this.player.mode);
+        this.player.updateCamera(1);
+      }
+    };
     play.onclick = () => { this.sound.init(); this.input.lock(); };
     document.getElementById('respawn').onclick = () => this.respawn();
     this.input.onLockChange = (locked) => {
       if (locked) {
+        start();
         this.input.enabled = true;
-        menu.classList.add('hidden');
+        menu.classList.add('gone');
         this.ui.toggleInventory(false);
         this.ui.showHud(true);
         this.running = true;
       } else if (!this.ui.inventoryOpen && this.stats.alive) {
-        menu.classList.remove('hidden');
+        menu.classList.remove('gone');
+        menu.classList.add('paused');
+        menu.querySelector('.eyebrow').textContent = 'Paused';
         play.textContent = 'Resume';
+        this.ui.showHud(false);
+        this.titleClock();
         this.running = false;
       }
     };
     // If pointer lock is unavailable (e.g. automated testing) allow ?autoplay
     if (params.has('autoplay')) {
+      start();
       this.input.locked = true;
-      menu.classList.add('hidden');
+      menu.classList.add('gone');
       this.ui.showHud(true);
       this.running = true;
     }
+  }
+
+  // Slow cinematic orbit around the spawn point for the title screen
+  updateTitleCamera(dt) {
+    this.titleTime += dt;
+    const sp = this.spawnPoint;
+    const t = this.titleTime;
+    const ang = -0.6 + t * 0.016;
+    const r = 46 + Math.sin(t * 0.05) * 8;
+    const x = sp.x + Math.cos(ang) * r, z = sp.z + Math.sin(ang) * r;
+    const ground = Math.max(this.terrain.heightAt(x, z), WATER_LEVEL);
+    const y = Math.max(ground + 14, this.terrain.heightAt(sp.x, sp.z) + 20) + Math.sin(t * 0.07) * 1.5;
+    const cam = this.camera;
+    cam.position.set(x, y, z);
+    // Look past the survivor so they sit off-centre, right of the title text
+    const look = new THREE.Vector3(sp.x, this.terrain.heightAt(sp.x, sp.z) + 1.2, sp.z);
+    cam.lookAt(look);
+    cam.rotateY(0.32);
+    cam.rotateX(0.12);
+  }
+
+  titleClock() {
+    const el = document.getElementById('title-clock');
+    if (el) el.textContent = `Day ${this.env.day}  /  ${this.env.clockString()}  /  ${this.weather.name}`;
   }
 
   // Throttled log so repeated failures do not spam
@@ -1397,7 +1457,14 @@ class Game {
     const inp = this.input;
 
     if (this.running) this.simulate(dt);
-    else {
+    else if (!this.started) {
+      // Title screen: the world lives (wind, water, clouds) but time stands still
+      this.env.update(dt, this.player.pos, 0);
+      this.player.character.update?.(dt, { speed: 0, onGround: true });
+      this.updateTitleCamera(dt);
+      this.titleClock();
+      this.weather.update(0, 0, this.camera, false);
+    } else {
       this.env.update(0, this.player.pos);
       this.player.updateCamera(1);
     }

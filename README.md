@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open the URL that Vite prints (usually http://localhost:5173) and click **Play**.
+Open the URL that Vite prints (usually http://localhost:5173). The title screen flies slowly over the island while you read the Controls and Field notes panels; click **Begin** to start. Esc pauses and brings the same screen back.
 
 For a production build, run `npm run build`. The static site goes into `dist/`.
 
@@ -21,7 +21,7 @@ For a production build, run `npm run build`. The static site goes into `dist/`.
 | `?quality=low` | Less grass, smaller shadow map, pixel ratio of 1. Use it on weaker GPUs. |
 | `?time=0.9` | Sets the starting time of day (0–1; 0.25 = sunrise, 0.5 = noon, 0.75 = sunset). |
 | `?weather=rain` | Sets the starting weather: `clear`, `cloudy`, `overcast`, `rain` or `storm`. |
-| `?autoplay` | Skips the menu and pointer lock. Used for automated testing. |
+| `?autoplay` | Skips the title screen and pointer lock. Used for automated testing. |
 
 ## Controls
 | Key | Action |

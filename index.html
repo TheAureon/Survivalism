@@ -56,12 +56,25 @@
   </div>
   <div id="drag-ghost" class="hidden"></div>
 
-  <div id="menu" class="overlay">
-    <div class="card">
-      <h1>SURVIVALISM</h1>
-      <p class="sub">Stranded on a wild island. Gather, craft, hunt and survive the nights.</p>
-      <div id="loading">Generating island…</div>
-      <button id="play" class="hidden">Click to Play</button>
+  <div id="menu" class="title loading">
+    <div class="title-shade"></div>
+    <main class="title-main">
+      <p class="eyebrow">An island survival game</p>
+      <h1 class="logo">Survivalism</h1>
+      <div class="logo-rule"><span></span></div>
+      <p class="tagline">Stranded on a wild island with nothing but your hands.<br>Gather, craft, hunt and live through the nights.</p>
+      <div id="loading" class="load">
+        <div class="load-label">Generating island</div>
+        <div class="load-bar"><div></div></div>
+      </div>
+      <nav class="title-nav hidden" id="title-nav">
+        <button id="play" class="primary">Begin</button>
+        <button data-panel="controls">Controls</button>
+        <button data-panel="notes">Field notes</button>
+      </nav>
+    </main>
+    <aside class="title-panel" id="panel-controls">
+      <h2>Controls</h2>
       <div class="controls">
         <div><b>WASD</b> move</div><div><b>Shift</b> sprint</div>
         <div><b>Space</b> jump / swim up</div><div><b>Mouse</b> look</div>
@@ -70,13 +83,23 @@
         <div><b>1-8 / Wheel</b> quick slots</div><div><b>Tab</b> inventory &amp; crafting</div>
         <div><b>G</b> drop held item</div><div><b>H</b> put held item away</div>
         <div><b>V</b> first / third person</div><div><b>Z</b> sleep / wake</div>
-        <div><b>M</b> mute · <b>Esc</b> pause</div>
+        <div><b>M</b> mute</div><div><b>Esc</b> pause</div>
       </div>
-      <p class="tips">You can't fell trees with bare hands: gather fallen sticks and loose stones, cut fibre from bushes, knap a sharp flake from a stone, then work up to a knife and an axe. Raw hides rot unless you cure them by a fire.
-        Untreated lake water can make you sick — boil it. Cook meat or get food poisoning. Stay dry and warm: rain and swimming soak you,
-        and wet clothes at night mean hypothermia. Fires need wood to keep burning. Rest when tired.
-        You only carry what fits in your pockets and hands — craft a pack to carry more.</p>
-    </div>
+    </aside>
+    <aside class="title-panel" id="panel-notes">
+      <h2>Field notes</h2>
+      <ol class="notes">
+        <li>You can't fell trees or break rock bare-handed. Start with fallen sticks and loose stones, and cut fibre from bushes.</li>
+        <li>Knap a sharp flake from a stone, then work up to cordage, a knife and an axe.</li>
+        <li>Lake water can make you sick. Boil it. Cook meat, or risk food poisoning.</li>
+        <li>Rain and swimming soak you, and wet clothes at night mean hypothermia.</li>
+        <li>A fire needs a ring of stones, a bow drill and tinder, and wood to keep it burning.</li>
+        <li>Raw hides rot unless you cure them by a fire.</li>
+        <li>You only carry what fits in your pockets and hands. Craft a pack to carry more.</li>
+        <li>Wolves circle before they lunge. Guard, or brace a spear.</li>
+      </ol>
+    </aside>
+    <footer class="title-foot"><span id="title-clock"></span><span>Best with headphones</span></footer>
   </div>
 
   <div id="death" class="overlay hidden">
