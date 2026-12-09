@@ -1,4 +1,4 @@
-# Survivalism
+# Landfall
 
 A 3D survival game that runs in the browser, built with [three.js](https://threejs.org/). Everything is generated in code: there are no image or model files. That covers the island, the textures, the trees, the animals, the characters and the sounds.
 
