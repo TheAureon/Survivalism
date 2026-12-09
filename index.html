@@ -62,7 +62,7 @@
       <p class="eyebrow">An island survival game</p>
       <h1 class="logo">Landfall</h1>
       <div class="logo-rule"><span></span></div>
-      <p class="tagline">Stranded on a wild island with nothing but your hands.<br>Gather, craft, hunt and live through the nights.</p>
+      <p class="tagline">The Calloway went down in the night, somewhere no chart shows land.<br>The tide gave you back. Now live long enough to leave.</p>
       <div id="loading" class="load">
         <div class="load-label">Generating island</div>
         <div class="load-bar"><div></div></div>
@@ -83,7 +83,8 @@
         <div><b>1-8 / Wheel</b> quick slots</div><div><b>Tab</b> inventory &amp; crafting</div>
         <div><b>G</b> drop held item</div><div><b>H</b> put held item away</div>
         <div><b>V</b> first / third person</div><div><b>Z</b> sleep / wake</div>
-        <div><b>M</b> mute</div><div><b>Esc</b> pause</div>
+        <div><b>J</b> journal</div><div><b>M</b> mute</div>
+        <div><b>Esc</b> pause</div>
       </div>
     </aside>
     <aside class="title-panel" id="panel-notes">
@@ -97,9 +98,42 @@
         <li>Raw hides rot unless you cure them by a fire.</li>
         <li>You only carry what fits in your pockets and hands. Craft a pack to carry more.</li>
         <li>Wolves circle before they lunge. Guard, or brace a spear.</li>
+        <li>You are not the first to wash up here. Look for what was left behind.</li>
       </ol>
     </aside>
     <footer class="title-foot"><span id="title-clock"></span><span>Best with headphones</span></footer>
+  </div>
+
+  <div id="journal" class="hidden">
+    <div class="journal-book">
+      <div class="journal-side">
+        <div class="journal-head">Journal</div>
+        <div class="journal-count" id="journal-count"></div>
+        <div id="journal-list"></div>
+        <div class="journal-obj-label">Now</div>
+        <div id="journal-objective"></div>
+        <div class="journal-close">J or Esc to close</div>
+      </div>
+      <div id="journal-page"></div>
+    </div>
+  </div>
+
+  <div id="intro" class="gone">
+    <p class="intro-line">The Calloway went down in the small hours, three days out of port.</p>
+    <p class="intro-line">You remember the cold, and the noise, and then nothing at all.</p>
+    <p class="intro-line">Then sand. Gulls. Daylight.</p>
+    <p class="intro-title">Landfall</p>
+    <p class="intro-skip">Space to skip</p>
+  </div>
+
+  <div id="ending" class="gone">
+    <div class="ending-card">
+      <p class="eyebrow">Rescued</p>
+      <h1 class="logo">Landfall</h1>
+      <div class="logo-rule"><span></span></div>
+      <p id="ending-text"></p>
+      <button id="ending-continue">Keep exploring</button>
+    </div>
   </div>
 
   <div id="death" class="overlay hidden">

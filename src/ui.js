@@ -1,4 +1,5 @@
 // DOM-based HUD, spatial inventory (drag & drop grids), crafting and menus.
+import { PAGES } from './world/lore.js';
 import { ITEMS, RECIPES, QUICK_SLOTS, CARRY_LIMIT, itemSize, itemWeight, freshness } from './items.js';
 import { ICONS, ICONS_SQ } from './icons.js';
 
@@ -356,6 +357,50 @@ export class UI {
     if (show) this.renderInventory();
     else { this.drag = null; this.ghost.classList.add('hidden'); }
   }
+
+  // Marlow's journal and the ship's log: pages you have found, in story order
+  toggleJournal(show, id, textFn) {
+    const el = $('journal');
+    el.classList.toggle('hidden', !show);
+    if (!show) return;
+    this.pageText = textFn || this.pageText;
+    const info = this.journal?.() || { found: [], total: PAGES.length, objective: '' };
+    if (id) this.journalPage = id;
+    if (!info.found.includes(this.journalPage)) this.journalPage = info.found[info.found.length - 1];
+    $('journal-objective').textContent = info.objective;
+    $('journal-count').textContent = `${info.found.length} of ${info.total} pages`;
+    const list = $('journal-list');
+    list.innerHTML = '';
+    for (const pg of PAGES) {
+      const b = document.createElement('button');
+      const have = info.found.includes(pg.id);
+      b.textContent = have ? pg.title : 'Missing page';
+      b.disabled = !have;
+      b.className = pg.id === this.journalPage ? 'active' : '';
+      b.onclick = () => this.toggleJournal(true, pg.id);
+      list.appendChild(b);
+    }
+    const page = $('journal-page');
+    page.innerHTML = '';
+    const pg = PAGES.find((x) => x.id === this.journalPage);
+    if (!pg) {
+      page.innerHTML = '<p class="dim">You have found no pages yet.</p>';
+      return;
+    }
+    const h = document.createElement('h3');
+    h.textContent = pg.title;
+    const from = document.createElement('div');
+    from.className = 'from';
+    from.textContent = pg.from;
+    page.append(h, from);
+    for (const line of this.pageText(pg.id)) {
+      const para = document.createElement('p');
+      para.textContent = line;
+      page.appendChild(para);
+    }
+  }
+
+  get journalOpen() { return !$('journal').classList.contains('hidden'); }
 
   get inventoryOpen() { return !$('inventory').classList.contains('hidden'); }
 

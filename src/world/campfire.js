@@ -31,10 +31,15 @@ export const BOIL_TIME = 0.3;
 export const MAX_FUEL = 8;
 
 export class Campfire {
-  constructor(scene, x, y, z) {
+  // opts.beacon: the great signal fire on the summit, scaled up and with no spit
+  constructor(scene, x, y, z, opts = {}) {
     glow ??= glowTexture();
     this.x = x; this.y = y; this.z = z;
-    this.radius = 0.7;
+    this.beacon = !!opts.beacon;
+    const k = this.beacon ? 2.4 : 1;
+    this.radius = 0.7 * k;
+    this.maxFuel = opts.maxFuel ?? MAX_FUEL;
+    this.lightScale = this.beacon ? 6 : 1;
     this.fuel = 2;
     this.lit = true;
     this.cooking = []; // { t, mesh }
@@ -62,18 +67,21 @@ export class Campfire {
       l.castShadow = true;
       this.group.add(l);
     }
+    if (this.beacon) this.group.scale.setScalar(k);
     // Cooking spit
-    for (const sx of [-0.75, 0.75]) {
+    if (!this.beacon) for (const sx of [-0.75, 0.75]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.9, 5), stickMat);
       post.position.set(sx, 0.45, 0);
       this.group.add(post);
     }
-    const spit = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.6, 5), stickMat);
-    spit.rotation.z = Math.PI / 2;
-    spit.position.y = 0.85;
-    this.group.add(spit);
+    if (!this.beacon) {
+      const spit = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.6, 5), stickMat);
+      spit.rotation.z = Math.PI / 2;
+      spit.position.y = 0.85;
+      this.group.add(spit);
+    }
 
-    this.light = new THREE.PointLight(0xff8a3a, 30, 22, 1.7);
+    this.light = new THREE.PointLight(0xff8a3a, 30, this.beacon ? 70 : 22, 1.7);
     this.light.position.y = 0.8;
     this.group.add(this.light);
 
@@ -102,7 +110,7 @@ export class Campfire {
 
   // Wood alone doesn't light a fire: it needs an ember or a flame
   addFuel(hours) {
-    this.fuel = Math.min(MAX_FUEL, this.fuel + hours);
+    this.fuel = Math.min(this.maxFuel, this.fuel + hours);
   }
 
   ignite() {
@@ -187,6 +195,6 @@ export class Campfire {
       }
     }
     this.light.visible = this.lit;
-    this.light.intensity = (26 + Math.sin(t * 17) * 3 + Math.sin(t * 9.3) * 4 + Math.random() * 2) * size;
+    this.light.intensity = this.lightScale * (26 + Math.sin(t * 17) * 3 + Math.sin(t * 9.3) * 4 + Math.random() * 2) * size;
   }
 }

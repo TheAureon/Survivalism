@@ -41,7 +41,19 @@ For a production build, run `npm run build`. The static site goes into `dist/`.
 | Tab / I | Inventory and crafting (the world keeps running) |
 | V | Switch between first and third person |
 | M | Mute |
+| J | Journal |
 | Esc | Pause |
+
+## Story
+
+The coastal freighter *Calloway* goes down in a storm, far from any charted land. You wash up on the beach beside the wreck with nothing.
+
+- **The wreck:** the ship's log is on the sand nearby, and a crate holds some rope.
+- **Marlow's camp:** inland stands the camp of Elena Marlow, a botanist from the survey ship *Wren*, wrecked here years earlier. Her lean-to and fire ring still work, and her old knife lies nearby.
+- **The cairns:** her journal pages are tucked under stacked-stone cairns that lead uphill. Each one holds a hard lesson about water, wolves or the cold.
+- **The beacon:** her last page is at the old beacon ring on the summit. It takes 16 wood and a clear night. Light it after dark and keep it burning, and a passing boat will see it. You can keep exploring after the rescue.
+
+Press J to read the pages you have found. The journal also shows what to do next.
 
 ## Survival mechanics
 The game aims for realistic survival rather than an arcade health bar.
@@ -134,6 +146,7 @@ src/
     grass.js           GPU grass that wraps around the camera
     campfire.js        fires with fuel, cooking, boiling, particles and light
     shelter.js         lean-to shelter
+    lore.js            the wreck, Marlow's camp, cairns, journal pages and the summit beacon
   entities/
     player.js          character controller and first/third-person camera
     character.js       procedural humanoid and first-person viewmodel

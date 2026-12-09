@@ -12,13 +12,14 @@ import { Player } from './entities/player.js';
 import { Wildlife } from './entities/animals.js';
 import { Input } from './input.js';
 import { createItemMesh } from './entities/tools.js';
-import { Inventory, ITEMS, RECIPES, REPAIRS, TOOL_STATS, QUICK_SLOTS, CARRY_LIMIT, spoil } from './items.js';
+import { Inventory, ITEMS, RECIPES, REPAIRS, TOOL_STATS, QUICK_SLOTS, CARRY_LIMIT, spoil, createItem } from './items.js';
 import { GroundItems } from './world/ground.js';
 import { buildIcons } from './icons.js';
 import { Survival } from './survival.js';
 import { UI } from './ui.js';
 import { Sound } from './audio.js';
 import { mulberry32 } from './noise.js';
+import { Lore, PAGES, BEACON_WOOD } from './world/lore.js';
 
 const SEED = 20261209;
 const SLEEP_SPEED = 40; // game time runs this many times faster while asleep
@@ -74,7 +75,10 @@ class Game {
     this.veg = new Vegetation(this.scene, this.terrain, this.textures, SEED + 1);
     this.grass = new Grass(this.scene, this.terrain, low ? { count: 40000, half: 30 } : undefined);
     if (low) this.env.sun.shadow.mapSize.set(1024, 1024);
-    this.spawnPoint = this.terrain.findSpawn(rand);
+    // The story places the wreck, a dead castaway's camp and the summit beacon;
+    // you come ashore on the beach beside the wreck
+    this.lore = new Lore(this.scene, this.terrain, this.veg, SEED + 5, this.terrain.findSpawn(rand));
+    this.spawnPoint = this.lore.landing.clone();
     // Clear a small area around spawn so the player does not start inside a tree
     for (const o of this.veg.query(this.spawnPoint.x, this.spawnPoint.z, 3)) if (o.radius > 0) this.veg.remove(o, 1e9);
 
@@ -100,6 +104,7 @@ class Game {
     this.stats = new Survival();
     buildIcons();
     this.ui = new UI(this.inv);
+    this.setupStory();
     this.sound = new Sound();
     const uiChange = this.inv.onChange;
     this.inv.onChange = () => { uiChange(); this.updateHeld(); this.updateOutfit(); };
@@ -196,12 +201,21 @@ class Game {
       closePanels();
       if (!this.started) {
         this.started = true;
+        if (!params.has('autoplay')) this.playIntro();
         this.player.setMode(this.player.mode);
         this.player.updateCamera(1);
       }
     };
     play.onclick = () => { this.sound.init(); this.input.lock(); };
     document.getElementById('respawn').onclick = () => this.respawn();
+    document.getElementById('ending-continue').onclick = () => {
+      document.getElementById('ending').classList.add('gone');
+      this.ended = false;
+      this.ui.showHud(true);
+      this.sound.init();
+      this.input.lock();
+      if (params.has('autoplay')) this.running = true;
+    };
     this.input.onLockChange = (locked) => {
       if (locked) {
         start();
@@ -210,7 +224,7 @@ class Game {
         this.ui.toggleInventory(false);
         this.ui.showHud(true);
         this.running = true;
-      } else if (!this.ui.inventoryOpen && this.stats.alive) {
+      } else if (!this.ui.inventoryOpen && !this.ui.journalOpen && this.stats.alive && !this.ended) {
         menu.classList.remove('gone');
         menu.classList.add('paused');
         menu.querySelector('.eyebrow').textContent = 'Paused';
@@ -252,6 +266,129 @@ class Game {
   titleClock() {
     const el = document.getElementById('title-clock');
     if (el) el.textContent = `Day ${this.env.day}  /  ${this.env.clockString()}  /  ${this.weather.name}`;
+  }
+
+  // ---------- story ----------
+  setupStory() {
+    const L = this.lore;
+    this.journal = [];
+    this.signal = 0;
+    this.rescued = false;
+    // Marlow's camp: her lean-to still stands, her fire ring is cold
+    const C = L.camp;
+    const yaw = Math.atan2(L.summit.x - C.x, L.summit.z - C.z);
+    this.shelters.push(new Shelter(this.scene, this.textures, C.x, C.y, C.z, yaw));
+    const fx = C.x + Math.sin(yaw) * -2.6, fz = C.z + Math.cos(yaw) * -2.6;
+    const ring = new Campfire(this.scene, fx, this.terrain.heightAt(fx, fz), fz);
+    ring.lit = false;
+    ring.fuel = 0;
+    ring.charMat.emissiveIntensity = 0;
+    this.campfires.push(ring);
+    L.placeNote('camp', C.x + Math.cos(yaw) * 1.4, C.z - Math.sin(yaw) * 1.4, 'stone');
+    const knife = createItem('knife');
+    knife.cond = 0.3;
+    knife.maxCond = 0.6;
+    this.ground.drop(knife, C.x + Math.cos(yaw) * 1.1, C.z - Math.sin(yaw) * 0.6, 0);
+    // The beacon ring on the summit
+    const S = L.summit;
+    this.beacon = new Campfire(this.scene, S.x, S.y, S.z, { beacon: true, maxFuel: BEACON_WOOD * 0.75 });
+    this.beacon.lit = false;
+    this.beacon.fuel = 0;
+    this.beacon.charMat.emissiveIntensity = 0;
+    this.campfires.push(this.beacon);
+    this.ui.journal = () => ({ found: this.journal, total: PAGES.length, objective: this.objective() });
+  }
+
+  objective() {
+    if (this.rescued) return 'You were seen. A boat is coming.';
+    if (this.journal.includes('beacon')) {
+      const n = Math.round(this.beacon.fuel / 0.75);
+      return this.beacon.lit ? 'Keep the beacon burning through a clear night.' : `Carry wood to the summit beacon and light it after dark (${Math.min(n, BEACON_WOOD)}/${BEACON_WOOD} wood).`;
+    }
+    if (this.journal.includes('camp')) return 'Follow Marlow\'s cairns uphill.';
+    return 'Survive. Find out where you are.';
+  }
+
+  readNote(n) {
+    this.lore.take(n);
+    if (!this.journal.includes(n.id)) this.journal.push(n.id);
+    this.sound.pickup();
+    this.ui.log(`Journal page found (${this.journal.length}/${PAGES.length}). [J] to read.`);
+    this.openJournal(n.id);
+  }
+
+  openJournal(id) {
+    const open = !this.ui.journalOpen || id;
+    this.ui.toggleJournal(!!open, id, (pid) => this.lore.pageText(pid));
+    this.input.enabled = !open;
+    if (open) this.input.unlock();
+    else {
+      this.input.lock();
+      setTimeout(() => { if (!this.input.locked && !params.has('autoplay')) this.input.onLockChange(false); }, 400);
+    }
+  }
+
+  searchCrate(c) {
+    c.looted = true;
+    c.coil.removeFromParent();
+    this.inv.add('cordage', 3);
+    this.inv.add('wood', 1);
+    this.sound.pickup();
+    this.ui.log('The crate held sodden flour, a coil of good rope and a broken stave. You cut the rope into usable lengths.');
+  }
+
+  updateBeacon(gh) {
+    const b = this.beacon;
+    if (this.rescued || !b.lit) return;
+    const p = this.player.pos;
+    const near = Math.hypot(b.x - p.x, b.z - p.z) < 30;
+    const clear = (1 - this.weather.rain) * (1 - Math.max(0, this.weather.cur.cloud - 0.6));
+    if (!this.env.isNight) {
+      if (near) this.hint('beacon-day', 'The beacon burns, but no ship will see it in daylight.', 30);
+      return;
+    }
+    if (clear < 0.5 && near) this.hint('beacon-cloud', 'Low cloud and rain hide the beacon from the sea.', 30);
+    this.signal += gh * clear;
+    if (this.signal >= 1.5) this.rescue();
+  }
+
+  rescue() {
+    this.rescued = true;
+    const L = this.lore;
+    const x = L.wreck.x + L.seaward.x * 260, z = L.wreck.z + L.seaward.z * 260;
+    const ship = new THREE.Group();
+    ship.position.set(x, 4, z);
+    const glowMat = new THREE.SpriteMaterial({ color: 0xffe2a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const s = new THREE.Sprite(glowMat);
+    s.scale.setScalar(14);
+    ship.add(s);
+    const light = new THREE.PointLight(0xffd890, 60, 120, 1.5);
+    ship.add(light);
+    this.scene.add(ship);
+    this.shipLight = ship;
+    this.ui.log('Far out on the dark water, a light answers.');
+    setTimeout(() => this.showEnding(), 9000);
+  }
+
+  showEnding() {
+    const days = this.env.day;
+    document.getElementById('ending-text').textContent =
+      `A fishing boat out of Port Arden saw the fire on the summit and stood off the reef until dawn. You were on the island for ${days} day${days === 1 ? '' : 's'}. Marlow's journal goes home with you.`;
+    document.getElementById('ending').classList.remove('gone');
+    this.ended = true;
+    this.running = false;
+    this.ui.showHud(false);
+    this.input.unlock();
+  }
+
+  playIntro() {
+    const el = document.getElementById('intro');
+    el.classList.remove('gone');
+    el.classList.add('play');
+    const end = () => { el.classList.add('gone'); el.classList.remove('play'); window.removeEventListener('keydown', skip); };
+    const skip = (e) => { if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') end(); };
+    window.addEventListener('keydown', skip);
+    setTimeout(end, 11000);
   }
 
   // Throttled log so repeated failures do not spam
@@ -785,7 +922,15 @@ class Game {
     let action = null;   // E
     let action2 = null;  // F
 
-    if (carcass) {
+    const note = this.lore.noteNear(p);
+    const crate = this.lore.crateNear(p);
+    if (note) {
+      prompt = note.id === 'log' ? '[E] Read the oilskin packet' : '[E] Read the page under the stone';
+      action = () => this.readNote(note);
+    } else if (crate) {
+      prompt = '[E] Search the crate';
+      action = () => this.searchCrate(crate);
+    } else if (carcass) {
       const age = carcass.deadHours > 20 ? ', rotting' : carcass.deadHours > 10 ? ', going off' : '';
       prompt = `[E] Butcher the ${carcass.kind}${age}`;
       action = () => this.startButcher(carcass);
@@ -816,9 +961,27 @@ class Game {
           action2 = () => { site.remove(); this.sites = this.sites.filter((o) => o !== site); };
         }
       }
+    } else if (fire && fire.beacon) {
+      const n = Math.min(BEACON_WOOD, Math.round(fire.fuel / 0.75));
+      const lines = [fire.lit ? `The beacon is burning (${fire.fuel.toFixed(1)}h of fuel)` : `Old beacon: ${n}/${BEACON_WOOD} wood`];
+      if (inv.count('wood') && fire.fuel < fire.maxFuel - 0.3) {
+        lines.push('[E] Stack wood');
+        action = () => {
+          const k = Math.min(inv.count('wood'), Math.ceil((fire.maxFuel - fire.fuel) / 0.75));
+          inv.remove('wood', k);
+          fire.addFuel(k * 0.75);
+          this.sound.chop();
+        };
+      }
+      if (!fire.lit && n >= BEACON_WOOD) {
+        const how = inv.handsId === 'torch' ? 'from your torch' : `with the bow drill (${Math.round(this.igniteChance(fire) * 100)}% chance)`;
+        lines.push(`[F] Light the beacon ${how}`);
+        action2 = () => this.startIgnite(fire);
+      } else if (!fire.lit && n > 0 && !inv.count('wood')) lines.push('Bring more wood');
+      prompt = lines.join('   ');
     } else if (fire) {
       const lines = [];
-      if (inv.count('wood') && fire.fuel < MAX_FUEL - 0.5) {
+      if (inv.count('wood') && fire.fuel < fire.maxFuel - 0.5) {
         lines.push(`[E] Add wood (${fire.fuel.toFixed(1)}h of fuel)`);
         action = () => {
           inv.remove('wood');
@@ -1356,6 +1519,9 @@ class Game {
       if (inp.hit('KeyH') && inv.hands) this.startSwap(inv.hands);
       if (inp.hit('KeyG') && inv.hands) this.dropItem(inv.hands);
     }
+    if (inp.hit('KeyJ') || (this.ui.journalOpen && inp.hit('Escape'))) {
+      if (this.ui.journalOpen || inp.hit('KeyJ')) this.openJournal(this.ui.journalOpen ? null : this.journal[this.journal.length - 1]);
+    }
     if (inp.hit('KeyV')) this.player.toggleMode();
     if (inp.hit('KeyZ')) this.trySleep();
     if (inp.hit('KeyM')) { this.sound.setMuted(!this.sound.muted); this.ui.log(this.sound.muted ? 'Sound muted' : 'Sound on'); }
@@ -1397,6 +1563,7 @@ class Game {
     this.player.sway = this.stats.rest < 15 || this.stats.cond.foodPoisoning > 0 ? 1 : 0;
 
     const litFires = this.campfires.filter((f) => f.lit);
+    this.updateBeacon(gh);
     for (const e of this.wildlife.update(dt, gh, this.player, this.env, litFires)) {
       const d = Math.hypot(e.a.pos.x - p.x, e.a.pos.z - p.z);
       if (e.type === 'bite') this.resolveBite(e.a);
