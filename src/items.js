@@ -11,7 +11,11 @@ export const ITEMS = {
   wood: { name: 'Branches', size: [1, 2], stack: 3, weight: 1.5, desc: 'Firewood and building material.' },
   stone: { name: 'Stone', size: [1, 1], stack: 3, weight: 1.2, desc: 'Fist-sized stones for tools and fire rings.' },
   fiber: { name: 'Plant Fibre', size: [1, 1], stack: 15, weight: 0.05, desc: 'Cordage and tinder.' },
-  hide: { name: 'Animal Hide', size: [2, 2], stack: 1, weight: 1.5, desc: 'A raw hide. Bulky.' },
+  hide: { name: 'Raw Hide', size: [2, 2], stack: 1, weight: 1.5, spoil: 36, spoilsTo: null, desc: 'A fresh, wet hide. Scrape and dry it by a fire to make leather before it rots (~1.5 days).' },
+  leather: { name: 'Cured Hide', size: [2, 2], stack: 2, weight: 0.9, desc: 'Scraped and dried hide. Used for packs, clothing and waterskins.' },
+  cordage: { name: 'Cordage', size: [1, 1], stack: 10, weight: 0.03, desc: 'Plant fibre twisted into cord. Lashes tools and structures together.' },
+  flake: { name: 'Sharp Flake', size: [1, 1], stack: 4, weight: 0.1, tool: true, blade: true, durability: 25, desc: 'A razor-edged stone flake knapped from a larger stone. Cuts, but dulls and breaks quickly.' },
+  knife: { name: 'Stone Knife', size: [1, 2], stack: 1, weight: 0.25, tool: true, blade: true, durability: 120, desc: 'A hafted stone blade. The best tool for skinning, scraping and cutting.' },
   berries: { name: 'Berries', size: [1, 1], stack: 15, weight: 0.02, food: 2, water: 1, spoil: 48, spoilsTo: null, desc: 'A handful of berries. Rots in ~2 days.' },
   raw_meat: { name: 'Raw Meat', size: [1, 1], stack: 1, weight: 0.6, food: 12, spoil: 20, spoilsTo: 'spoiled_meat', poison: 0.6, desc: 'Cook it! Eaten raw it will likely make you ill. Spoils in under a day.' },
   cooked_meat: { name: 'Cooked Meat', size: [1, 1], stack: 1, weight: 0.45, food: 30, spoil: 72, spoilsTo: 'spoiled_meat', desc: 'Filling and safe. Keeps for ~3 days.' },
@@ -20,9 +24,9 @@ export const ITEMS = {
   bandage: { name: 'Bandage', size: [1, 1], stack: 4, weight: 0.05, treats: 'bleeding', desc: 'Stops bleeding and dresses wounds.' },
   splint: { name: 'Splint', size: [1, 3], stack: 1, weight: 0.5, treats: 'sprain', desc: 'Supports a sprained ankle so it heals much faster.' },
   waterskin: { name: 'Waterskin', size: [1, 2], stack: 1, weight: 0.3, capacity: 3, desc: 'Holds 3 portions of water (+0.5 kg each). Fill at the shore, boil at a fire.' },
-  axe: { name: 'Stone Axe', size: [1, 3], stack: 1, weight: 1.5, tool: true, durability: 90, desc: 'Fells trees. Can skin animals.' },
+  axe: { name: 'Stone Axe', size: [1, 3], stack: 1, weight: 1.5, tool: true, blade: true, durability: 90, desc: 'Fells trees and cuts poles. A crude blade in a pinch.' },
   pickaxe: { name: 'Stone Pickaxe', size: [2, 3], stack: 1, weight: 2, tool: true, durability: 90, desc: 'Breaks rock into usable stone.' },
-  spear: { name: 'Spear', size: [1, 6], stack: 1, weight: 1.5, tool: true, durability: 40, desc: 'Long reach, heavy damage. Too long for most packs — carry it in your hands.' },
+  spear: { name: 'Spear', size: [1, 6], stack: 1, weight: 1.5, tool: true, blade: true, durability: 40, desc: 'Long reach, heavy damage. Too long for most packs — carry it in your hands.' },
   torch: { name: 'Torch', size: [1, 2], stack: 1, weight: 0.5, tool: true, durability: 240, desc: 'Light and a little warmth. Burns ~4 hours in your hands.' },
   campfire: { name: 'Campfire Kit', size: [2, 2], stack: 1, weight: 6, placeable: true, desc: 'Stones and kindling for a fire ring (2h of fuel).' },
   shelter: { name: 'Lean-to Kit', size: [3, 3], stack: 1, weight: 8, placeable: true, desc: 'Poles and boughs for a lean-to: keeps rain off, blocks wind, good sleep.' },
@@ -32,21 +36,37 @@ export const ITEMS = {
   fur_coat: { name: 'Fur Coat', size: [3, 3], stack: 1, weight: 2.5, slot: 'body', grid: [4, 2], warmth: 10, desc: 'Worn on the body: much warmer, and has 4×2 pockets.' },
 };
 
+// time: game minutes. tools: needed but not used up (worn a little).
+// fire: must be next to a lit fire. fail: base chance the attempt is spoiled
+// (lower with skill). The world keeps going while you work.
 export const RECIPES = [
-  { out: 'axe', time: 6, cost: { wood: 3, stone: 2, fiber: 2 } },
-  { out: 'pickaxe', time: 6, cost: { wood: 3, stone: 3, fiber: 2 } },
-  { out: 'spear', time: 5, cost: { wood: 3, stone: 1, fiber: 2 } },
-  { out: 'torch', time: 3, cost: { wood: 1, fiber: 2 } },
-  { out: 'woven_pack', time: 12, cost: { fiber: 12, wood: 2 } },
-  { out: 'hide_pack', time: 14, cost: { hide: 3, fiber: 6, wood: 2 } },
-  { out: 'waterskin', time: 6, cost: { hide: 1, fiber: 2 } },
-  { out: 'campfire', time: 8, cost: { wood: 4, stone: 5, fiber: 1 } },
-  { out: 'shelter', time: 20, cost: { wood: 9, fiber: 8 } },
-  { out: 'bandage', time: 3, cost: { fiber: 3 } },
-  { out: 'splint', time: 4, cost: { wood: 2, fiber: 3 } },
-  { out: 'bedroll', time: 10, cost: { hide: 3, fiber: 4 } },
-  { out: 'fur_coat', time: 14, cost: { hide: 4, fiber: 4 } },
+  { out: 'cordage', time: 10, cost: { fiber: 3 } },
+  { out: 'flake', time: 10, cost: { stone: 1 }, fail: 0.45, note: 'Knapping: the stone may shatter.' },
+  { out: 'knife', time: 25, cost: { flake: 1, wood: 1, cordage: 1 }, tools: ['blade'] },
+  { out: 'leather', time: 120, cost: { hide: 1 }, tools: ['blade'], fire: true, note: 'Scrape the hide, then dry it by the fire.' },
+  { out: 'axe', time: 45, cost: { stone: 2, wood: 1, cordage: 2 }, tools: ['blade'], fail: 0.25, note: 'Shaping the head may fail.' },
+  { out: 'pickaxe', time: 60, cost: { stone: 3, wood: 1, cordage: 2 }, tools: ['blade'], fail: 0.25, note: 'Shaping the head may fail.' },
+  { out: 'spear', time: 40, cost: { wood: 2, flake: 1, cordage: 1 }, tools: ['blade'], fire: true, note: 'The shaft is fire-hardened.' },
+  { out: 'torch', time: 5, cost: { wood: 1, fiber: 2 } },
+  { out: 'bandage', time: 10, cost: { fiber: 3 } },
+  { out: 'splint', time: 15, cost: { wood: 2, cordage: 1 }, tools: ['blade'] },
+  { out: 'waterskin', time: 60, cost: { leather: 1, cordage: 1 }, tools: ['blade'] },
+  { out: 'campfire', time: 20, cost: { wood: 4, stone: 5, fiber: 1 } },
+  { out: 'woven_pack', time: 150, cost: { fiber: 10, cordage: 4, wood: 2 } },
+  { out: 'hide_pack', time: 180, cost: { leather: 3, cordage: 4, wood: 2 }, tools: ['blade'] },
+  { out: 'bedroll', time: 90, cost: { leather: 2, fiber: 6, cordage: 2 }, tools: ['blade'] },
+  { out: 'fur_coat', time: 240, cost: { leather: 4, cordage: 3 }, tools: ['blade'] },
+  { out: 'shelter', time: 120, cost: { wood: 9, cordage: 4, fiber: 6 }, tools: ['axe'], note: 'Poles are cut with an axe.' },
 ];
+
+// What it takes to repair a tool (restores condition, but each repair lowers
+// the most it can be restored to)
+export const REPAIRS = {
+  axe: { cost: { cordage: 1 }, time: 20 },
+  pickaxe: { cost: { cordage: 1 }, time: 20 },
+  spear: { cost: { cordage: 1 }, time: 15 },
+  knife: { cost: { cordage: 1 }, time: 15 },
+};
 
 // [treeDamage, rockDamage, creatureDamage, reach]
 export const TOOL_STATS = {
@@ -55,6 +75,8 @@ export const TOOL_STATS = {
   pickaxe: [0.3, 1, 15, 2.5],
   spear: [0.2, 0.2, 34, 3.4],
   torch: [0, 0, 8, 2.3],
+  knife: [0.1, 0, 14, 2.2],
+  flake: [0, 0, 9, 2.1],
 };
 
 export const QUICK_SLOTS = 8;

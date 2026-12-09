@@ -12,6 +12,7 @@ const mats = {
   pack: new THREE.MeshStandardMaterial({ color: 0x5a4630, roughness: 0.9 }),
   woven: new THREE.MeshStandardMaterial({ color: 0x9a8a50, roughness: 1 }),
   coat: new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 1 }),
+  leather: new THREE.MeshStandardMaterial({ color: 0xb08a5e, roughness: 0.85, side: THREE.DoubleSide }),
 };
 
 export function meshFor(id) {
@@ -40,6 +41,12 @@ export function meshFor(id) {
       for (const [x, z] of [[-0.3, -0.22], [0.3, -0.22], [-0.28, 0.22], [0.28, 0.22]]) {
         add(new THREE.BoxGeometry(0.16, 0.012, 0.08), mats.hide, 0.018).position.set(x, 0.018, z);
       }
+      return g;
+    }
+    case 'leather': {
+      // Folded, dried hide: stiff and pale
+      add(new THREE.BoxGeometry(0.5, 0.03, 0.38), mats.leather, 0.015).rotation.y = 0.05;
+      add(new THREE.BoxGeometry(0.46, 0.03, 0.34), mats.leather, 0.045).rotation.y = -0.08;
       return g;
     }
     case 'woven_pack': {

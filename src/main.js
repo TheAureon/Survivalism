@@ -10,7 +10,7 @@ import { Weather } from './world/weather.js';
 import { Player } from './entities/player.js';
 import { Wildlife } from './entities/animals.js';
 import { Input } from './input.js';
-import { Inventory, ITEMS, TOOL_STATS, QUICK_SLOTS, CARRY_LIMIT, spoil } from './items.js';
+import { Inventory, ITEMS, RECIPES, REPAIRS, TOOL_STATS, QUICK_SLOTS, CARRY_LIMIT, spoil } from './items.js';
 import { GroundItems } from './world/ground.js';
 import { buildIcons } from './icons.js';
 import { Survival } from './survival.js';
@@ -20,9 +20,17 @@ import { mulberry32 } from './noise.js';
 
 const SEED = 20261209;
 const SLEEP_SPEED = 40; // game time runs this many times faster while asleep
+const CRAFT_SPEED = 12; // ...and while you're busy crafting
+const BLADES = ['knife', 'flake', 'axe', 'spear']; // best cutting tool first
+const NO_DISMANTLE = new Set(['bandage', 'torch', 'cordage', 'flake', 'leather']);
 const WATER_TEMP = 13; // °C
 const TREES = new Set(['pine', 'oak', 'birch']);
 const params = new URLSearchParams(location.search);
+
+function fmtMinutes(m) {
+  m = Math.ceil(m);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim() : `${m} min`;
+}
 
 class Game {
   constructor() {
@@ -90,10 +98,17 @@ class Game {
     const uiChange = this.inv.onChange;
     this.inv.onChange = () => { uiChange(); this.updateHeld(); this.updateOutfit(); };
     this.crafting = null;
+    this.skill = 0; // crafting experience, 0..1 (kept through death)
     this.swap = null;
     this.ui.available = (id) => this.inv.count(id) + this.groundCount(id);
     this.ui.nearby = () => this.ground.near(this.player.pos.x, this.player.pos.z, 2.5);
     this.ui.onCraft = (recipe) => this.startCraft(recipe);
+    this.ui.onRepair = (item) => this.startRepair(item);
+    this.ui.onDismantle = (item) => this.startDismantle(item);
+    this.ui.recipeStatus = (r) => this.recipeStatus(r);
+    this.ui.craftInfo = () => ({ skill: this.skill, light: this.hasLight(), fire: this.nearLitFire() });
+    this.ui.canRepair = (item) => this.repairStatus(item);
+    this.ui.canDismantle = (item) => this.canDismantle(item);
     this.ui.onUse = (item) => this.useItem(item);
     this.ui.onDrop = (item) => this.dropItem(item);
     this.ui.onTake = (g, target, x, y, rot) => this.takeGround(g, target, x, y, rot);
@@ -358,34 +373,185 @@ class Game {
     }
   }
 
-  startCraft(recipe) {
-    if (this.crafting) return;
-    const ok = Object.entries(recipe.cost).every(([id, n]) => this.inv.count(id) + this.groundCount(id) >= n);
-    if (!ok) return this.hint('craft', 'Missing materials.');
-    this.crafting = { r: recipe, t: 0, total: recipe.time };
-    this.ui.crafting = this.crafting;
+  // ---------- crafting ----------
+  findTool(kind) {
+    const carried = [...this.inv.all()];
+    if (kind === 'blade') {
+      for (const id of BLADES) { const t = carried.find((it) => it.id === id); if (t) return t; }
+      return null;
+    }
+    return carried.find((it) => it.id === kind) || null;
+  }
+
+  nearLitFire() { return !!this.campfires.find((f) => f.lit && Math.hypot(f.x - this.player.pos.x, f.z - this.player.pos.z) < 3.2); }
+
+  hasLight() {
+    const p = this.player.pos;
+    return this.env.daylight > 0.22 || this.inv.handsId === 'torch'
+      || this.campfires.some((f) => f.lit && Math.hypot(f.x - p.x, f.z - p.z) < 5);
+  }
+
+  have(id) { return this.inv.count(id) + this.groundCount(id); }
+
+  // Cold, numb hands and exhaustion slow you down; practice speeds you up
+  workFactor() {
+    let k = 1 - 0.35 * this.skill;
+    if (this.stats.bodyTemp < 35.5) k *= 1.5;
+    else if (this.stats.bodyTemp < 36.2) k *= 1.2;
+    if (this.stats.rest < 15) k *= 1.25;
+    return k;
+  }
+
+  failChance(r) {
+    if (!r.fail) return 0;
+    return r.fail * (1 - 0.75 * this.skill) * (this.stats.bodyTemp < 35.5 ? 1.6 : 1);
+  }
+
+  // Everything that stands between you and crafting a recipe
+  recipeStatus(r) {
+    const needs = [];
+    for (const [id, n] of Object.entries(r.cost)) needs.push({ text: `${n} ${ITEMS[id].name}`, ok: this.have(id) >= n, kind: 'mat' });
+    for (const t of r.tools || []) {
+      const tool = this.findTool(t);
+      needs.push({ text: t === 'blade' ? (tool ? `blade (${ITEMS[tool.id].name})` : 'a blade') : ITEMS[t].name, ok: !!tool, kind: 'tool' });
+    }
+    if (r.fire) needs.push({ text: 'next to a fire', ok: this.nearLitFire(), kind: 'fire' });
+    needs.push({ text: 'light to see by', ok: this.hasLight(), kind: 'light', hidden: this.hasLight() });
+    return { ok: needs.every((n) => n.ok), needs, time: r.time * this.workFactor(), fail: this.failChance(r) };
+  }
+
+  startJob(job) {
+    if (this.crafting) return this.hint('craft', 'You are already working on something.');
+    if (!this.hasLight()) return this.hint('craft', "It's too dark to work. Light a fire or hold a torch.");
+    if (this.player.swimming) return;
+    this.crafting = this.ui.crafting = { t: 0, ...job };
     this.ui.renderInventory();
   }
 
-  updateCraft(dt) {
-    const c = this.crafting;
-    if (!c) return;
-    if (this.player.speed > 0.8 || this.player.swimming) {
-      this.crafting = this.ui.crafting = null;
-      this.ui.setProgress(null);
-      return this.hint('craft', "You stop crafting — you can't do it on the move.");
-    }
-    c.t += dt;
-    if (!this.ui.inventoryOpen) this.ui.setProgress(c.t / c.total);
-    if (c.t < c.total) return;
+  startCraft(r) {
+    const st = this.recipeStatus(r);
+    if (!st.ok) return this.hint('craft', `You need ${st.needs.filter((n) => !n.ok).map((n) => n.text).join(', ')}.`);
+    this.startJob({ kind: 'craft', r, total: st.time, label: ITEMS[r.out].name });
+  }
+
+  repairStatus(item) {
+    const rep = REPAIRS[item.id];
+    if (!rep || item.cond == null) return null;
+    const max = item.maxCond ?? 1;
+    const ok = Object.entries(rep.cost).every(([id, n]) => this.have(id) >= n) && item.cond < max - 0.05;
+    return { ok, max, cost: rep.cost };
+  }
+
+  startRepair(item) {
+    const st = this.repairStatus(item);
+    if (!st?.ok) return this.hint('craft', item.cond >= (st?.max ?? 1) - 0.05 ? "It doesn't need repairing." : 'You need cordage to repair it.');
+    this.startJob({ kind: 'repair', item, total: REPAIRS[item.id].time * this.workFactor(), label: `Repairing ${ITEMS[item.id].name}` });
+  }
+
+  canDismantle(item) {
+    return !NO_DISMANTLE.has(item.id) && RECIPES.some((r) => r.out === item.id) && !(item.grid?.slots.length);
+  }
+
+  startDismantle(item) {
+    if (!this.canDismantle(item)) return this.hint('craft', item.grid?.slots.length ? 'Empty it first.' : "That can't be taken apart.");
+    const r = RECIPES.find((x) => x.out === item.id);
+    this.startJob({ kind: 'dismantle', item, r, total: r.time * 0.3 * this.workFactor(), label: `Taking apart ${ITEMS[item.id].name}` });
+  }
+
+  cancelCraft(msg) {
+    if (!this.crafting) return;
     this.crafting = this.ui.crafting = null;
     this.ui.setProgress(null);
+    if (msg) this.hint('craft', msg, 1);
+  }
+
+  // Progress in game minutes; game time runs faster while you work
+  updateCraft(gameDt) {
+    const c = this.crafting;
+    if (!c) return;
+    const i = this.input;
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].some((k) => i.down(k)) || this.player.swimming) return this.cancelCraft('You stop working.');
+    if (!this.hasLight()) return this.cancelCraft("It's too dark to keep working.");
+    if (c.r?.fire && c.kind === 'craft' && !this.nearLitFire()) return this.cancelCraft('The fire went out — you stop.');
+    c.t += gameDt * 24 * 60 / DAY_LENGTH;
+    const left = Math.max(0, c.total - c.t);
+    this.ui.setProgress(c.t / c.total);
+    this.ui.setPrompt(`${c.label} — ${fmtMinutes(left)} left   [WASD] stop`);
+    if (c.t < c.total) return;
+    this.cancelCraft();
+    if (c.kind === 'craft') this.finishCraft(c);
+    else if (c.kind === 'repair') this.finishRepair(c.item);
+    else this.finishDismantle(c);
+  }
+
+  // Use up crafting materials: carried items first, then the pile on the ground
+  consumeMaterial(id, n) {
+    const have = Math.min(n, this.inv.count(id));
+    if (have) this.inv.remove(id, have);
+    n -= have;
+    for (const g of this.groundNear()) {
+      if (n <= 0) break;
+      if (g.item.id !== id) continue;
+      const take = Math.min(n, g.item.qty);
+      g.item.qty -= take;
+      n -= take;
+      if (g.item.qty <= 0) this.ground.take(g);
+    }
+  }
+
+  finishCraft(c) {
     const r = c.r;
-    if (!Object.entries(r.cost).every(([id, n]) => this.inv.count(id) + this.groundCount(id) >= n)) return this.hint('craft', 'Materials went missing — crafting failed.');
+    const st = this.recipeStatus(r);
+    if (!st.ok) return this.hint('craft', `Crafting failed — you no longer have ${st.needs.filter((n) => !n.ok).map((n) => n.text).join(', ')}.`);
+    for (const t of r.tools || []) this.wearItem(this.findTool(t), Math.max(1, Math.round(r.time / 15)));
+    if (Math.random() < st.fail) {
+      // A botched attempt wastes the stone; other parts are kept
+      const lost = r.cost.stone ? { stone: r.cost.stone } : r.cost;
+      for (const [id, n] of Object.entries(lost)) this.consumeMaterial(id, n);
+      this.skill += (1 - this.skill) * 0.01;
+      this.sound.mine();
+      return this.ui.log(r.out === 'flake' ? 'The stone shattered into useless chips.' : `The ${ITEMS[r.out].name} came apart — ${Object.entries(lost).map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')} wasted.`);
+    }
     for (const [id, n] of Object.entries(r.cost)) this.consumeMaterial(id, n);
+    // Quality of tools depends on skill
+    const before = new Set([...this.inv.all()]);
+    const quality = Math.min(1, 0.55 + 0.35 * this.skill + Math.random() * 0.15);
     this.inv.add(r.out, 1);
+    if (ITEMS[r.out].durability) {
+      const made = [...this.inv.all()].find((it) => it.id === r.out && !before.has(it))
+        || this.ground.list.map((g) => g.item).find((it) => it.id === r.out && it.cond === 1);
+      if (made) { made.cond = made.maxCond = quality; this.inv.changed(); }
+    }
+    this.skill += (1 - this.skill) * 0.025;
     this.sound.craft();
-    this.ui.log(`Crafted ${ITEMS[r.out].name}`);
+    const q = ITEMS[r.out].durability ? ` (${quality > 0.9 ? 'fine' : quality > 0.72 ? 'decent' : 'crude'} work)` : '';
+    this.ui.log(`Crafted ${ITEMS[r.out].name}${q}`);
+  }
+
+  finishRepair(item) {
+    const st = this.repairStatus(item);
+    if (!st?.ok || !this.inv.locate(item)) return;
+    for (const [id, n] of Object.entries(st.cost)) this.consumeMaterial(id, n);
+    item.cond = Math.min(st.max, item.cond + 0.4 * (0.7 + 0.3 * this.skill));
+    item.maxCond = Math.max(0.3, st.max - 0.1);
+    this.skill += (1 - this.skill) * 0.02;
+    this.inv.changed();
+    this.sound.craft();
+    this.ui.log(`Repaired ${ITEMS[item.id].name} (${Math.round(item.cond * 100)}%, at most ${Math.round(item.maxCond * 100)}% from now on)`);
+  }
+
+  finishDismantle(c) {
+    if (!this.inv.locate(c.item) || !this.canDismantle(c.item)) return;
+    const wear = c.item.cond ?? 1;
+    this.inv.destroy(c.item);
+    const got = [];
+    for (const [id, n] of Object.entries(c.r.cost)) {
+      if (id === 'flake' || id === 'stone' && wear < 0.5) continue; // edges and worn heads are spent
+      const k = Math.floor(n * 0.5);
+      if (k > 0) { this.inv.add(id, k); got.push(`${k} ${ITEMS[id].name}`); }
+    }
+    this.sound.chop();
+    this.ui.log(got.length ? `Salvaged ${got.join(', ')}.` : 'Nothing worth salvaging.');
   }
 
   // Getting something out takes time: a backpack is slower than a pocket
@@ -539,8 +705,8 @@ class Game {
     if (carcass) {
       prompt = `[E] Skin the ${carcass.kind}`;
       action = () => {
-        const blade = [...inv.all()].find((t) => t.id === 'axe' || t.id === 'spear');
-        if (!blade) return this.hint('skin', 'You need a blade (axe or spear) to skin it.');
+        const blade = this.findTool('blade');
+        if (!blade) return this.hint('skin', 'You need a blade to skin it — knap a sharp flake from a stone.');
         carcass.harvested = true;
         this.gain('raw_meat', carcass.sp.meat);
         this.gain('hide', carcass.sp.hide);
@@ -732,7 +898,7 @@ class Game {
     } else if (o.kind === 'bush') {
       this.sound.chop();
       o.hp -= 1;
-      this.gain('fiber', 1);
+      this.gain('fiber', ITEMS[tool]?.blade ? 2 : 1);
       if (tool !== 'none') this.wearTool(tool, 0.5);
       if (o.hp <= 0) this.veg.remove(o, 400);
     } else {
@@ -811,7 +977,7 @@ class Game {
   }
 
   simulate(dt) {
-    const gameDt = this.sleeping ? dt * SLEEP_SPEED : dt;
+    const gameDt = dt * (this.sleeping ? SLEEP_SPEED : this.crafting ? CRAFT_SPEED : 1);
     const gh = gameDt * 24 / DAY_LENGTH;
     const p = this.player.pos;
     this.startHours ??= this.env.totalHours;
@@ -824,7 +990,7 @@ class Game {
       this.handleInteract();
       this.handlePrimary(dt);
       this.updateSwap(dt);
-      this.updateCraft(dt);
+      this.updateCraft(gameDt);
     } else {
       this.player.update(dt, this.input, this.stats);
       this.updateSleep(gh);
@@ -841,6 +1007,7 @@ class Game {
       }
       this.ui.hurt(dmg);
       this.sound.hurt();
+      this.cancelCraft('You are attacked!');
       if (this.sleeping) this.endSleep('You are attacked!');
     }
     this.player.alive = this.stats.alive;

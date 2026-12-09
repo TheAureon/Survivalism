@@ -9,6 +9,8 @@ const SLOT_NAMES = { hands: 'Hands', back: 'Back', body: 'Body' };
 // An item picture that fits its box
 const icon = (id, cls = 'fit') => `<img class="${cls}" src="${ICONS_SQ[id]}" draggable="false" alt="">`;
 
+const fmtTime = (m) => { m = Math.ceil(m); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
+
 const freshColor = (f) => (f > 0.5 ? '#7c4' : f > 0.2 ? '#db4' : '#d54');
 const condColor = (c) => (c < 0.25 ? '#e06040' : '#9ad06a');
 
@@ -133,18 +135,31 @@ export class UI {
 
     // Crafting
     const cr = this.crafting;
+    const info = this.craftInfo?.() || { skill: 0 };
+    $('craft-skill').textContent = `skill ${Math.round(info.skill * 100)}%`;
+    $('craft-env').innerHTML = [
+      info.light ? '' : '<span class="miss">Too dark to work</span>',
+      info.fire ? 'By a fire' : '',
+    ].filter(Boolean).join(' · ');
     $('recipes').innerHTML = RECIPES.map((r, i) => {
       const it = ITEMS[r.out];
-      const ok = Object.entries(r.cost).every(([id, n]) => this.available(id) >= n);
-      const cost = Object.entries(r.cost).map(([id, n]) =>
-        `<span class="${this.available(id) < n ? 'miss' : ''}">${n} ${ITEMS[id].name}</span>`).join(', ');
-      const busy = cr && cr.r === r;
-      return `<div class="recipe" title="${it.desc}"><div class="i">${icon(r.out)}</div>
-        <div class="info"><b>${it.name}</b> <span class="dim">${it.size.join('×')} · ${it.weight} kg · ${r.time}s</span><div class="cost">${cost}</div>
+      const st = this.recipeStatus?.(r) || { ok: false, needs: [], time: r.time, fail: 0 };
+      const mats = st.needs.filter((n) => n.kind === 'mat').map((n) => `<span class="${n.ok ? '' : 'miss'}">${n.text}</span>`).join(', ');
+      const reqs = st.needs.filter((n) => n.kind !== 'mat' && !n.hidden).map((n) => `<span class="${n.ok ? 'okr' : 'miss'}">${n.text}</span>`).join(' · ');
+      const busy = cr && cr.kind === 'craft' && cr.r === r;
+      const extra = [fmtTime(st.time)];
+      if (st.fail > 0.005) extra.push(`${Math.round(st.fail * 100)}% chance to fail`);
+      return `<div class="recipe${st.ok ? '' : ' locked'}" title="${it.desc}${r.note ? ' ' + r.note : ''}"><div class="i">${icon(r.out)}</div>
+        <div class="info"><b>${it.name}</b> <span class="dim">${it.size.join('×')} · ${it.weight} kg</span>
+        <div class="cost">${mats}</div>${reqs ? `<div class="reqs">Needs ${reqs}</div>` : ''}
+        <div class="dim">${extra.join(' · ')}</div>
         ${busy ? `<div class="cbar"><div style="width:${(cr.t / cr.total) * 100}%"></div></div>` : ''}</div>
-        <button data-r="${i}" ${ok && !cr ? '' : 'disabled'}>${busy ? '…' : 'Craft'}</button></div>`;
+        <button data-r="${i}" ${st.ok && !cr ? '' : 'disabled'}>${busy ? 'Working' : 'Craft'}</button></div>`;
     }).join('');
     for (const b of $('recipes').querySelectorAll('button')) b.onclick = () => this.onCraft?.(RECIPES[+b.dataset.r]);
+    if (cr && cr.kind !== 'craft') {
+      $('recipes').insertAdjacentHTML('afterbegin', `<div class="recipe"><div class="info"><b>${cr.label}</b><div class="cbar"><div style="width:${(cr.t / cr.total) * 100}%"></div></div></div></div>`);
+    }
 
     if (this.selected && !this.stillThere(this.selected)) this.selected = null;
     this.renderDetails();
@@ -164,7 +179,7 @@ export class UI {
     const inv = this.inv;
     const meta = [`${def.size.join('×')}`, `${itemWeight(it).toFixed(2)} kg`];
     if (it.qty > 1) meta.push(`${it.qty}/${def.stack}`);
-    if (it.cond != null) meta.push(`${Math.round(it.cond * 100)}% condition`);
+    if (it.cond != null) meta.push(`${Math.round(it.cond * 100)}% condition${it.maxCond != null && it.maxCond < 0.995 ? ` (max ${Math.round(it.maxCond * 100)}%)` : ''}`);
     const f = freshness(it, inv.now);
     if (f !== null) meta.push(f > 0.5 ? 'fresh' : f > 0.2 ? 'going off' : 'nearly spoiled');
     if (def.capacity) meta.push(`${it.water}/${def.capacity} water${it.water ? (it.boiled ? ', boiled' : ', untreated') : ''}`);
@@ -179,11 +194,14 @@ export class UI {
       if (def.slot && inv.equip[def.slot] !== it) acts.push(['wear', 'Wear']);
       if (def.slot && inv.equip[def.slot] === it) acts.push(['unwear', 'Take off']);
       if (it.qty > 1) acts.push(['split', 'Split']);
+      const rep = this.canRepair?.(it);
+      if (rep && it.cond < rep.max - 0.05) acts.push(['repair', `Repair (${Object.entries(rep.cost).map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')})`, !rep.ok]);
+      if (this.canDismantle?.(it)) acts.push(['dismantle', 'Take apart']);
       acts.push(['drop', 'Drop']);
     }
     el.innerHTML = `<div class="dh"><span class="i">${icon(it.id)}</span><div><b>${def.name}</b><div class="dim">${meta.join(' · ')}</div></div></div>
       <div class="desc">${def.desc}</div>
-      <div class="acts">${acts.map(([a, l]) => `<button data-a="${a}" class="${a === 'drop' ? 'drop' : ''}">${l}</button>`).join('')}</div>`;
+      <div class="acts">${acts.map(([a, l, off]) => `<button data-a="${a}" class="${a === 'drop' ? 'drop' : ''}" ${off || (this.crafting && (a === 'repair' || a === 'dismantle')) ? 'disabled' : ''}>${l}</button>`).join('')}</div>`;
     for (const b of el.querySelectorAll('button')) b.onclick = () => this.action(b.dataset.a, sel);
   }
 
@@ -201,6 +219,8 @@ export class UI {
       if (!inv.store(item, { merge: false })) { inv.equip[slot] = item; err = `Nowhere to put the ${ITEMS[item.id].name}. Drop it instead.`; }
       inv.changed();
     } else if (a === 'split') err = inv.split(item);
+    else if (a === 'repair') this.onRepair?.(item);
+    else if (a === 'dismantle') this.onDismantle?.(item);
     else if (a === 'drop') { this.onDrop?.(item); this.selected = null; }
     if (err) this.log(err);
     this.refresh();

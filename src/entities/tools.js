@@ -139,6 +139,38 @@ export function createItemMesh(type) {
       }
       break;
     }
+    case 'cordage': {
+      // A coil of twisted cord
+      const cord = new THREE.MeshStandardMaterial({ color: 0x9a8a55, roughness: 1 });
+      for (let i = 0; i < 3; i++) {
+        const t = new THREE.Mesh(new THREE.TorusGeometry(0.06 - i * 0.012, 0.009, 5, 18), cord);
+        t.position.set(0, 0.06 + i * 0.012, 0);
+        t.rotation.x = Math.PI / 2 + i * 0.08;
+        t.castShadow = true;
+        g.add(t);
+      }
+      break;
+    }
+    case 'flake': {
+      const m = new THREE.Mesh(new THREE.TetrahedronGeometry(0.06, 0), stone);
+      m.scale.set(1.4, 0.35, 0.8);
+      m.position.y = 0.04;
+      m.castShadow = true;
+      g.add(m);
+      break;
+    }
+    case 'knife': {
+      g.add(handle(0.2, 0.018));
+      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 7), binding);
+      wrap.position.y = 0.1;
+      g.add(wrap);
+      const blade = new THREE.Mesh(new THREE.TetrahedronGeometry(0.06, 0), stone);
+      blade.scale.set(0.55, 2.2, 0.22);
+      blade.position.y = 0.2;
+      blade.castShadow = true;
+      g.add(blade);
+      break;
+    }
     case 'wood': {
       for (let i = 0; i < 2; i++) {
         const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.8, 6), wood);
@@ -163,10 +195,11 @@ export function createItemMesh(type) {
       break;
     }
     case 'hide':
+    case 'leather':
     case 'fur_coat':
     case 'woven_pack':
     case 'hide_pack': {
-      const color = { hide: 0x7a5534, fur_coat: 0x8a6a4a, woven_pack: 0x9a8a50, hide_pack: 0x5a4630 }[type];
+      const color = { hide: 0x7a5534, leather: 0xb08a5e, fur_coat: 0x8a6a4a, woven_pack: 0x9a8a50, hide_pack: 0x5a4630 }[type];
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 0.2), new THREE.MeshStandardMaterial({ color, roughness: 1 }));
       m.position.set(0, 0.05, 0.08);
       m.castShadow = true;

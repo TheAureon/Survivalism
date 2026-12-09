@@ -56,7 +56,7 @@ The game aims for realistic survival rather than an arcade health bar.
   - Untreated lake water can give you dysentery, which drains water quickly. Boil your water.
 - **Food spoils.** Raw meat spoils in under a day. Cooked meat keeps for about three days, and berries rot after two. Coloured dots on items show how fresh your food is.
 - **Fire.** A fire starts with about 2 hours of fuel. Add wood to keep it going; rain burns fuel faster unless the fire is next to a lean-to. To relight a dead fire you need fibre for tinder. Cooking takes time, and meat left on the spit too long burns.
-- **Tools.** You can't fell trees or break rock with your bare hands. Start with fallen sticks, loose stones and bush fibre, then craft an axe or pickaxe. Tools wear out and break, and torches burn down. You need a blade to skin an animal.
+- **Tools.** You can't fell trees or break rock with your bare hands. Start with fallen sticks, loose stones and bush fibre. Knap a sharp flake, then make a knife, an axe or a pickaxe (see Crafting). Tools wear out and break, and torches burn down. You need a blade to skin an animal, and a blade cuts twice as much fibre from a bush.
 - **Weight.** You can carry 25 kg comfortably. Over that you move slower and tire faster, and well over it you can't sprint or jump.
 
 ## Inventory
@@ -71,8 +71,26 @@ Space is limited as well as weight, so you have to choose what to carry.
 - **Moving items.** In the inventory (Tab), drag items between grids and slots and press **R** while dragging to rotate them. Drop an item onto a stack of the same thing to merge them. Drag an item outside the panel to put it on the ground. Click an item for its details and actions (eat, hold, wear, split, drop). Double-click to hold or wear it.
 - **Quick slots.** Hover an item and press 1–8, or drag it onto a quick slot. In play, 1–8 take that item into your hands. Getting something out takes time: a pocket is quick, a backpack takes over a second.
 - **The ground.** Anything that doesn't fit falls at your feet, and dropped items stay where they land. Look at them and press E to pick them up, or drag them in from the "On the ground" list. Crafting can use materials piled on the ground nearby, so build a stockpile at camp.
-- **Crafting** takes time (3–20 s), and moving cancels it.
 - **Death.** When you die, everything you carried is left where you fell. Go back and get it.
+
+## Crafting
+Crafting works from real materials and tools, and it takes time.
+
+- **Materials chain.**
+  - Twist 3 fibre into **cordage**, which lashes most things together.
+  - Knap a stone into a **sharp flake**. It's a crude blade that breaks quickly, and the stone often shatters.
+  - Haft a flake into a **stone knife**, the best cutting tool.
+  - Animals give **raw hide**, which rots in about a day and a half. Scrape it and dry it by a fire to make **cured hide**. You need cured hide for packs, the coat, waterskins and the bedroll.
+- **Tools and places.** Recipes list what they need:
+  - a blade you're carrying (knife, flake, axe or spear);
+  - an axe to cut poles for a lean-to;
+  - a lit fire next to you to cure hide or harden a spear.
+
+  You can't work in the dark unless you're by a fire or holding a torch. Tools wear down as you use them.
+- **Time.** Recipes take game time, from 5 minutes for a torch to 4 hours for the fur coat. While you work, time runs 12× faster, so you get hungry, thirsty and cold, fires burn down and food spoils. Moving, being attacked or losing your light stops the work.
+- **Failure.** Knapping and shaping stone heads can fail and waste the stone. The failure chance is shown on each recipe.
+- **Skill.** Every craft adds experience. More skill means less failure, faster work and better tools. Crude tools start at lower condition and wear out sooner; fine work lasts longer. You keep your skill when you die. Cold hands and exhaustion slow you down, and cold also makes failure more likely.
+- **Repair and salvage.** Repair hafted tools with cordage. Each repair lowers the most the tool can be restored to, so it wears out for good eventually. You can take crafted items apart to get back about half the materials. Spent edges and worn stone heads are lost.
 
 ## Project layout
 ```
