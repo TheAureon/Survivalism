@@ -12,6 +12,7 @@ import { Wildlife } from './entities/animals.js';
 import { Input } from './input.js';
 import { Inventory, ITEMS, TOOL_STATS, QUICK_SLOTS, CARRY_LIMIT, spoil } from './items.js';
 import { GroundItems } from './world/ground.js';
+import { buildIcons } from './icons.js';
 import { Survival } from './survival.js';
 import { UI } from './ui.js';
 import { Sound } from './audio.js';
@@ -83,6 +84,7 @@ class Game {
       this.hint('full', `No room to carry the ${ITEMS[it.id].name} — it's on the ground.`, 1);
     };
     this.stats = new Survival();
+    buildIcons();
     this.ui = new UI(this.inv);
     this.sound = new Sound();
     const uiChange = this.inv.onChange;
@@ -95,13 +97,13 @@ class Game {
     this.ui.onUse = (item) => this.useItem(item);
     this.ui.onDrop = (item) => this.dropItem(item);
     this.ui.onTake = (g, target, x, y, rot) => this.takeGround(g, target, x, y, rot);
-    this.weather.onChange = (st) => this.ui.log(`${st.icon} The weather turns: ${st.name.toLowerCase()}`);
+    this.weather.onChange = (st) => this.ui.log(`The weather turns: ${st.name.toLowerCase()}`);
 
     this.player.onStep = (surface, running) => this.sound.step(surface, running);
     this.player.onLand = (fall) => {
       if (fall > 3.2 && Math.random() < (fall - 3.2) / 2.5) {
         this.stats.sprain(10 + Math.random() * 10);
-        this.ui.log('🦶 You landed badly and sprained your ankle.');
+        this.ui.log('You landed badly and sprained your ankle.');
         this.ui.hurt(8);
         this.sound.hurt();
       }
@@ -294,7 +296,7 @@ class Game {
   gain(id, n) {
     if (n <= 0) return;
     this.inv.add(id, n);
-    this.ui.log(`+${n} ${ITEMS[id].icon} ${ITEMS[id].name}`);
+    this.ui.log(`+${n} ${ITEMS[id].name}`);
   }
 
   // Wear down a specific tool instance; it breaks at zero condition
@@ -304,7 +306,7 @@ class Game {
     item.cond -= amount / ITEMS[item.id].durability;
     if (item.cond <= 0) {
       this.inv.destroy(item);
-      this.ui.log(item.id === 'torch' ? '🔥 Your torch burned out.' : `💥 Your ${ITEMS[item.id].name} broke!`);
+      this.ui.log(item.id === 'torch' ? 'Your torch burned out.' : `Your ${ITEMS[item.id].name} broke!`);
     } else if (Math.floor(before * 20) !== Math.floor(item.cond * 20)) this.inv.changed();
   }
 
@@ -325,7 +327,7 @@ class Game {
     const dir = this.player.lookDir();
     const l = Math.hypot(dir.x, dir.z) || 1;
     this.ground.drop(item, p.x + (dir.x / l) * 0.8, p.z + (dir.z / l) * 0.8, 0.25);
-    this.ui.log(`Dropped ${ITEMS[item.id].icon} ${ITEMS[item.id].name}${item.qty > 1 ? ` ×${item.qty}` : ''}`);
+    this.ui.log(`Dropped ${ITEMS[item.id].name}${item.qty > 1 ? ` ×${item.qty}` : ''}`);
     this.sound.pickup();
   }
 
@@ -383,7 +385,7 @@ class Game {
     for (const [id, n] of Object.entries(r.cost)) this.consumeMaterial(id, n);
     this.inv.add(r.out, 1);
     this.sound.craft();
-    this.ui.log(`Crafted ${ITEMS[r.out].icon} ${ITEMS[r.out].name}`);
+    this.ui.log(`Crafted ${ITEMS[r.out].name}`);
   }
 
   // Getting something out takes time: a backpack is slower than a pocket
@@ -442,18 +444,18 @@ class Game {
       if (s.cond.bleeding <= 0.02) { this.hint('nobleed', 'You have no wounds to dress.'); return; }
       s.cond.bleeding = 0;
       s.health = Math.min(100, s.health + 5);
-      this.ui.log('🩹 You dress your wounds. The bleeding stops.');
+      this.ui.log('You dress your wounds. The bleeding stops.');
     } else if (it.treats === 'sprain') {
       if (s.cond.sprain <= 0 || s.cond.splinted) { this.hint('nosprain', s.cond.splinted ? 'Your ankle is already splinted.' : 'Nothing to splint.'); return; }
       s.cond.splinted = true;
-      this.ui.log('🦯 You splint your ankle. It will heal faster.');
+      this.ui.log('You splint your ankle. It will heal faster.');
     } else if (it.food) {
       if (s.food > 96) { this.hint('full', "You're full."); return; }
       s.food = Math.min(100, s.food + it.food);
       if (it.water) s.water = Math.min(100, s.water + it.water);
       if (it.poison && Math.random() < it.poison) {
         s.poison(4 + Math.random() * 4);
-        this.hint('poison', '🤢 Your stomach turns. That was a mistake…', 0);
+        this.hint('poison', 'Your stomach turns. That was a mistake…', 0);
       }
       this.sound.eat();
     } else return;
@@ -482,7 +484,7 @@ class Game {
     this.ui.showSleep(true, this.env.clockString(), forced ? 'You collapse from exhaustion…' : 'Sleeping…');
     const where = this.shelterAt(p.x, p.z) ? 'in the lean-to' : this.inv.count('bedroll') ? 'on your bedroll' : 'on the hard ground';
     this.crafting = this.ui.crafting = this.swap = null;
-    this.ui.log(`😴 You lie down ${where}.`);
+    this.ui.log(`You lie down ${where}.`);
   }
 
   endSleep(reason) {
@@ -509,16 +511,16 @@ class Game {
     const p = this.player.pos;
     this.ui.showSleep(true, this.env.clockString());
     if (this.input.hit('KeyZ') || this.input.hit('Space')) return this.endSleep('You get up.');
-    if (s.rest >= 100) return this.endSleep('☀️ You wake up rested.');
+    if (s.rest >= 100) return this.endSleep('You wake up rested.');
     if (s.health < this.sleepStartHealth - 6) return this.endSleep('You wake up in pain!');
-    if (s.bodyTemp < 34) return this.endSleep('🥶 You wake up shivering violently.');
+    if (s.bodyTemp < 34) return this.endSleep('You wake up shivering violently.');
     if (s.food < 4 || s.water < 4) return this.endSleep(s.food < 4 ? 'Hunger wakes you.' : 'Thirst wakes you.');
     // Wolves may find an unprotected sleeper at night
     const fireNear = this.campfires.some((f) => f.lit && Math.hypot(f.x - p.x, f.z - p.z) < 10);
     if (this.env.isNight && !fireNear && Math.random() < gh * (this.shelterAt(p.x, p.z) ? 0.04 : 0.09)) {
       this.wildlife.ambush(p.x, p.z);
       this.sound.howl();
-      return this.endSleep('🐺 A growl wakes you — wolves!');
+      return this.endSleep('A growl wakes you — wolves!');
     }
   }
 
@@ -627,7 +629,7 @@ class Game {
       if (skins.length) action2 = () => {
         for (const w of skins) { w.water = ITEMS.waterskin.capacity; w.boiled = false; }
         this.inv.changed();
-        this.ui.log('👝 Filled with lake water — boil it before drinking.');
+        this.ui.log('Filled with lake water — boil it before drinking.');
         this.sound.drink();
       };
     } else if (shelter) {
@@ -760,12 +762,12 @@ class Game {
     this.inv.destroy(item);
     if (id === 'campfire') {
       this.campfires.push(new Campfire(this.scene, x, y, z));
-      this.ui.log('🔥 Fire lit with ~2 hours of fuel. Add wood [E] to keep it burning.');
+      this.ui.log('Fire lit with ~2 hours of fuel. Add wood [E] to keep it burning.');
     } else {
       // Open side faces the player
       const yaw = Math.atan2(this.player.pos.x - x, this.player.pos.z - z);
       this.shelters.push(new Shelter(this.scene, this.textures, x, y, z, yaw));
-      this.ui.log('⛺ Lean-to built. Sleep and shelter from rain under it.');
+      this.ui.log('Lean-to built. Sleep and shelter from rain under it.');
     }
     this.sound.craft();
   }
@@ -835,11 +837,11 @@ class Game {
     if (dmg > 0) {
       this.stats.damage(dmg, 'were killed by wolves');
       for (let i = 0; i < this.wildlife.bites; i++) {
-        if (Math.random() < 0.55) { this.stats.bleed(0.35); this.hint('bleed', '🩸 The bite tore your skin — you are bleeding!', 2); }
+        if (Math.random() < 0.55) { this.stats.bleed(0.35); this.hint('bleed', 'The bite tore your skin — you are bleeding!', 2); }
       }
       this.ui.hurt(dmg);
       this.sound.hurt();
-      if (this.sleeping) this.endSleep('🐺 You are attacked!');
+      if (this.sleeping) this.endSleep('You are attacked!');
     }
     this.player.alive = this.stats.alive;
 
@@ -870,11 +872,11 @@ class Game {
       carryLimit: CARRY_LIMIT,
     });
     for (const e of events) {
-      if (e === 'vomit') { this.ui.log('🤢 You throw up.'); this.sound.vomit(); this.ui.hurt(5); }
+      if (e === 'vomit') { this.ui.log('You throw up.'); this.sound.vomit(); this.ui.hurt(5); }
       if (e === 'collapse' && !this.sleeping) this.trySleep(true);
     }
     if (holdingTorch) this.wearTool('torch', gh * 60);
-    for (const m of this.inv.tick(this.env.totalHours)) this.ui.log(`🦴 ${m}`);
+    for (const m of this.inv.tick(this.env.totalHours)) this.ui.log(m);
     this.groundTimer = (this.groundTimer || 0) - dt;
     if (this.groundTimer <= 0) { this.groundTimer = 3; this.tickGround(); }
     if (!this.stats.alive) this.die();

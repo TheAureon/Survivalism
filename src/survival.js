@@ -45,19 +45,19 @@ export class Survival {
 
   get conditions() {
     const c = this.cond, list = [];
-    if (c.bleeding > 0.02) list.push({ id: 'bleeding', icon: '🩸', label: c.bleeding > 0.5 ? 'Heavy bleeding' : 'Bleeding', bad: true });
-    if (c.sprain > 0) list.push({ id: 'sprain', icon: '🦶', label: `Sprained ankle${c.splinted ? ' (splinted)' : ''} ${Math.ceil(c.sprain)}h`, bad: true });
-    if (c.foodPoisoning > 0) list.push({ id: 'poison', icon: '🤢', label: `Food poisoning ${Math.ceil(c.foodPoisoning)}h`, bad: true });
-    if (c.dysentery > 0) list.push({ id: 'dysentery', icon: '🦠', label: `Dysentery ${Math.ceil(c.dysentery)}h`, bad: true });
-    if (this.bodyTemp < 33) list.push({ id: 'hypo2', icon: '🥶', label: 'Severe hypothermia', bad: true });
-    else if (this.bodyTemp < 35) list.push({ id: 'hypo1', icon: '🥶', label: 'Hypothermia', bad: true });
-    else if (this.bodyTemp < 36.2) list.push({ id: 'cold', icon: '❄️', label: 'Cold, shivering', bad: false });
-    if (this.wetness > 15) list.push({ id: 'wet', icon: '💦', label: `Wet ${Math.round(this.wetness)}%`, bad: this.wetness > 60 });
-    if (this.rest < 15) list.push({ id: 'exhausted', icon: '😵', label: 'Exhausted', bad: true });
-    else if (this.rest < 35) list.push({ id: 'tired', icon: '🥱', label: 'Tired', bad: false });
-    if (this.food < 15) list.push({ id: 'starving', icon: '🍽️', label: this.food <= 0 ? 'Starving' : 'Very hungry', bad: true });
-    if (this.water < 15) list.push({ id: 'thirst', icon: '🏜️', label: this.water <= 0 ? 'Dehydrated' : 'Very thirsty', bad: true });
-    if (this.overburdened) list.push({ id: 'weight', icon: '🎒', label: 'Overburdened', bad: false });
+    if (c.bleeding > 0.02) list.push({ id: 'bleeding', label: c.bleeding > 0.5 ? 'Heavy bleeding' : 'Bleeding', bad: true });
+    if (c.sprain > 0) list.push({ id: 'sprain', label: `Sprained ankle${c.splinted ? ' (splinted)' : ''} ${Math.ceil(c.sprain)}h`, bad: true });
+    if (c.foodPoisoning > 0) list.push({ id: 'poison', label: `Food poisoning ${Math.ceil(c.foodPoisoning)}h`, bad: true });
+    if (c.dysentery > 0) list.push({ id: 'dysentery', label: `Dysentery ${Math.ceil(c.dysentery)}h`, bad: true });
+    if (this.bodyTemp < 33) list.push({ id: 'hypo2', label: 'Severe hypothermia', bad: true });
+    else if (this.bodyTemp < 35) list.push({ id: 'hypo1', label: 'Hypothermia', bad: true });
+    else if (this.bodyTemp < 36.2) list.push({ id: 'cold', label: 'Cold, shivering', bad: false });
+    if (this.wetness > 15) list.push({ id: 'wet', label: `Wet ${Math.round(this.wetness)}%`, bad: this.wetness > 60 });
+    if (this.rest < 15) list.push({ id: 'exhausted', label: 'Exhausted', bad: true });
+    else if (this.rest < 35) list.push({ id: 'tired', label: 'Tired', bad: false });
+    if (this.food < 15) list.push({ id: 'starving', label: this.food <= 0 ? 'Starving' : 'Very hungry', bad: true });
+    if (this.water < 15) list.push({ id: 'thirst', label: this.water <= 0 ? 'Dehydrated' : 'Very thirsty', bad: true });
+    if (this.overburdened) list.push({ id: 'weight', label: 'Overburdened', bad: false });
     return list;
   }
 

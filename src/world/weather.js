@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../noise.js';
 
 const STATES = {
-  clear:    { name: 'Clear',    icon: '☀️', cloud: 0.25, rain: 0,   wind: 2,  fog: 1.0, sun: 1.0,  temp: 1 },
-  cloudy:   { name: 'Cloudy',   icon: '⛅', cloud: 0.5,  rain: 0,   wind: 4,  fog: 1.1, sun: 0.8,  temp: 0 },
-  overcast: { name: 'Overcast', icon: '☁️', cloud: 0.8,  rain: 0,   wind: 5,  fog: 1.5, sun: 0.45, temp: -2 },
-  rain:     { name: 'Rain',     icon: '🌧️', cloud: 0.95, rain: 0.6, wind: 6,  fog: 2.2, sun: 0.3,  temp: -4 },
-  storm:    { name: 'Storm',    icon: '⛈️', cloud: 1.0,  rain: 1.0, wind: 11, fog: 3.0, sun: 0.18, temp: -6 },
+  clear:    { name: 'Clear', cloud: 0.25, rain: 0,   wind: 2,  fog: 1.0, sun: 1.0,  temp: 1 },
+  cloudy:   { name: 'Cloudy', cloud: 0.5,  rain: 0,   wind: 4,  fog: 1.1, sun: 0.8,  temp: 0 },
+  overcast: { name: 'Overcast', cloud: 0.8,  rain: 0,   wind: 5,  fog: 1.5, sun: 0.45, temp: -2 },
+  rain:     { name: 'Rain', cloud: 0.95, rain: 0.6, wind: 6,  fog: 2.2, sun: 0.3,  temp: -4 },
+  storm:    { name: 'Storm', cloud: 1.0,  rain: 1.0, wind: 11, fog: 3.0, sun: 0.18, temp: -6 },
 };
 const NEXT = {
   clear: [['clear', 3], ['cloudy', 3]],
@@ -44,7 +44,6 @@ export class Weather {
   }
 
   get name() { return STATES[this.state].name; }
-  get icon() { return STATES[this.state].icon; }
   get rain() { return this.cur.rain; }
   get wind() { return this.cur.wind; }
 

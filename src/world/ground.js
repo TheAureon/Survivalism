@@ -14,7 +14,7 @@ const mats = {
   coat: new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 1 }),
 };
 
-function meshFor(id) {
+export function meshFor(id) {
   const g = new THREE.Group();
   const add = (geo, mat, y = 0, rx = 0, rz = 0) => {
     const m = new THREE.Mesh(geo, mat);
@@ -34,20 +34,54 @@ function meshFor(id) {
     case 'fiber':
       add(new THREE.CylinderGeometry(0.05, 0.06, 0.35, 6), mats.fiber, 0.05, 0, Math.PI / 2);
       return g;
-    case 'hide':
-      add(new THREE.BoxGeometry(0.7, 0.02, 0.5), mats.hide, 0.02);
+    case 'hide': {
+      // An irregular pelt with leg flaps
+      add(new THREE.CircleGeometry(0.3, 9), mats.hide, 0.02, -Math.PI / 2).scale.set(1.2, 0.85, 1);
+      for (const [x, z] of [[-0.3, -0.22], [0.3, -0.22], [-0.28, 0.22], [0.28, 0.22]]) {
+        add(new THREE.BoxGeometry(0.16, 0.012, 0.08), mats.hide, 0.018).position.set(x, 0.018, z);
+      }
       return g;
-    case 'woven_pack':
-    case 'hide_pack':
-      add(new THREE.BoxGeometry(0.4, 0.5, 0.25), id === 'woven_pack' ? mats.woven : mats.pack, 0.25);
+    }
+    case 'woven_pack': {
+      add(new THREE.CylinderGeometry(0.2, 0.15, 0.45, 10, 1, true), mats.woven, 0.22);
+      add(new THREE.CircleGeometry(0.15, 10), mats.woven, 0.005, -Math.PI / 2);
+      for (const x of [-0.08, 0.08]) add(new THREE.TorusGeometry(0.14, 0.012, 4, 10, Math.PI), mats.wood, 0.3, 0, Math.PI / 2).position.set(x, 0.3, 0.17);
       return g;
-    case 'fur_coat':
-      add(new THREE.BoxGeometry(0.6, 0.08, 0.5), mats.coat, 0.04);
+    }
+    case 'hide_pack': {
+      add(new THREE.BoxGeometry(0.38, 0.48, 0.22), mats.pack, 0.24);
+      add(new THREE.BoxGeometry(0.4, 0.04, 0.24), mats.hide, 0.49);
+      add(new THREE.BoxGeometry(0.4, 0.2, 0.02), mats.hide, 0.4).position.set(0, 0.4, 0.12);
+      add(new THREE.BoxGeometry(0.26, 0.14, 0.06), mats.hide, 0.16).position.set(0, 0.16, 0.13);
+      for (const x of [-0.1, 0.1]) add(new THREE.BoxGeometry(0.04, 0.42, 0.02), mats.wood, 0.25).position.set(x, 0.25, -0.12);
       return g;
+    }
+    case 'fur_coat': {
+      // Laid out flat: body, sleeves and a collar
+      add(new THREE.BoxGeometry(0.44, 0.06, 0.6), mats.coat, 0.03);
+      for (const s of [-1, 1]) {
+        const sl = add(new THREE.BoxGeometry(0.42, 0.05, 0.14), mats.coat, 0.03);
+        sl.position.set(s * 0.37, 0.03, -0.14);
+        sl.rotation.y = s * 0.35;
+      }
+      add(new THREE.BoxGeometry(0.3, 0.08, 0.08), mats.hide, 0.05).position.set(0, 0.05, -0.29);
+      add(new THREE.BoxGeometry(0.02, 0.065, 0.5), mats.hide, 0.035).position.set(0, 0.035, 0.04);
+      return g;
+    }
+    case 'shelter': {
+      // A bundle of poles with leafy boughs tied on
+      for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.035, 0.045, 1.6, 6), mats.wood, 0.05, Math.PI / 2).position.set((i - 1.5) * 0.09, 0.05 + (i % 2) * 0.04, 0);
+      for (let i = 0; i < 3; i++) {
+        const b = add(new THREE.ConeGeometry(0.16, 0.7, 6), mats.fiber, 0.14, Math.PI / 2);
+        b.position.set((i - 1) * 0.12, 0.14, (i - 1) * 0.3);
+        b.scale.set(1, 1, 0.4);
+      }
+      return g;
+    }
     default: {
       const m = createItemMesh(id);
       // Tools are modelled upright in the hand: lay them down
-      if (ITEMS[id].tool || id === 'splint' || id === 'waterskin') { m.rotation.z = Math.PI / 2; m.position.y = 0.05; }
+      if (ITEMS[id].tool || id === 'splint' || id === 'waterskin') { m.rotation.x = Math.PI / 2; m.position.y = 0.05; }
       m.traverse((o) => { if (o.isLight) o.visible = false; });
       g.add(m);
       return g;

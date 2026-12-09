@@ -1,9 +1,13 @@
 // DOM-based HUD, spatial inventory (drag & drop grids), crafting and menus.
 import { ITEMS, RECIPES, QUICK_SLOTS, CARRY_LIMIT, itemSize, itemWeight, freshness } from './items.js';
+import { ICONS, ICONS_SQ } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const CELL = 44;
 const SLOT_NAMES = { hands: 'Hands', back: 'Back', body: 'Body' };
+
+// An item picture that fits its box
+const icon = (id, cls = 'fit') => `<img class="${cls}" src="${ICONS_SQ[id]}" draggable="false" alt="">`;
 
 const freshColor = (f) => (f > 0.5 ? '#7c4' : f > 0.2 ? '#db4' : '#d54');
 const condColor = (c) => (c < 0.25 ? '#e06040' : '#9ad06a');
@@ -15,7 +19,7 @@ function badges(it, now) {
   if (it.cond != null) h += `<div class="dur"><div style="width:${it.cond * 100}%;background:${condColor(it.cond)}"></div></div>`;
   const f = freshness(it, now);
   if (f !== null) h += `<div class="fresh" style="background:${freshColor(f)}"></div>`;
-  if (ITEMS[it.id].capacity) h += `<span class="q">${'💧'.repeat(it.water) || 'empty'}${it.water && !it.boiled ? '?' : ''}</span>`;
+  if (ITEMS[it.id].capacity) h += `<span class="q${it.water && !it.boiled ? ' unsafe' : ''}">${it.water}/${ITEMS[it.id].capacity}</span>`;
   return h;
 }
 
@@ -67,7 +71,7 @@ export class UI {
     [...this.hotbarEl.children].forEach((el, i) => {
       const it = inv.findByUid(inv.quick[i]);
       el.className = 'slot' + (it && it === inv.hands ? ' sel' : '');
-      el.innerHTML = `<span class="n">${i + 1}</span>` + (it ? `${ITEMS[it.id].icon}${badges(it, inv.now)}` : '');
+      el.innerHTML = `<span class="n">${i + 1}</span>` + (it ? `${icon(it.id)}${badges(it, inv.now)}` : '');
       el.title = it ? ITEMS[it.id].name : '';
     });
     const h = inv.hands;
@@ -76,10 +80,13 @@ export class UI {
   }
 
   // ---------- inventory panel ----------
-  tile(it, w, h, attrs = '') {
-    const big = Math.min(w, h);
-    return `<div class="item${this.selected?.item === it ? ' sel' : ''}" ${attrs} style="width:${w * CELL - 2}px;height:${h * CELL - 2}px;font-size:${big > 1 ? 34 : 24}px">
-      ${ITEMS[it.id].icon}${badges(it, this.inv.now)}</div>`;
+  // rot: null = fit the picture into the box, otherwise draw it at grid scale (rotated if set)
+  tile(it, w, h, attrs = '', rot = null) {
+    const [bw, bh] = ITEMS[it.id].size;
+    const pic = rot === null ? icon(it.id)
+      : `<img class="gi" src="${ICONS[it.id]}" draggable="false" alt="" style="width:${bw * CELL - 4}px;height:${bh * CELL - 4}px;transform:translate(-50%,-50%) rotate(${rot ? 90 : 0}deg)">`;
+    return `<div class="item${this.selected?.item === it ? ' sel' : ''}" ${attrs} style="width:${w * CELL - 2}px;height:${h * CELL - 2}px">
+      ${pic}${badges(it, this.inv.now)}</div>`;
   }
 
   renderInventory() {
@@ -102,7 +109,7 @@ export class UI {
     // Quick slots
     $('quick').innerHTML = inv.quick.map((uid, i) => {
       const it = inv.findByUid(uid);
-      return `<div class="qslot" data-q="${i}"><span class="n">${i + 1}</span>${it ? `<span data-ref="${ref(it)}" class="qi">${ITEMS[it.id].icon}</span>` : ''}</div>`;
+      return `<div class="qslot" data-q="${i}"><span class="n">${i + 1}</span>${it ? `<span data-ref="${ref(it)}" class="qi">${icon(it.id)}</span>` : ''}</div>`;
     }).join('');
 
     // Storage grids
@@ -111,7 +118,7 @@ export class UI {
       const owner = c === inv.pockets ? 'Pockets' : c === inv.equip.body?.grid ? `${c.name} — pockets` : `${c.name}`;
       const slots = c.slots.map((p) => {
         const [sw, sh] = itemSize(p.item, p.rot);
-        return `<div class="pos" style="left:${p.x * CELL}px;top:${p.y * CELL}px">${this.tile(p.item, sw, sh, `data-ref="${ref(p.item)}"`)}</div>`;
+        return `<div class="pos" style="left:${p.x * CELL}px;top:${p.y * CELL}px">${this.tile(p.item, sw, sh, `data-ref="${ref(p.item)}"`, p.rot)}</div>`;
       }).join('');
       return `<div class="gwrap"><h3>${owner} <span class="dim">${c.w}×${c.h} · ${c.weight.toFixed(1)} kg</span></h3>
         <div class="grid" data-c="${ci}" style="width:${c.w * CELL}px;height:${c.h * CELL}px">${slots}</div></div>`;
@@ -120,7 +127,7 @@ export class UI {
     // Ground nearby
     const near = this.nearby();
     $('nearby').innerHTML = near.length
-      ? near.map((g) => `<div class="near" data-ref="${ref(g.item, g)}"><span class="i">${ITEMS[g.item.id].icon}</span>${ITEMS[g.item.id].name}${g.item.qty > 1 ? ` ×${g.item.qty}` : ''}
+      ? near.map((g) => `<div class="near" data-ref="${ref(g.item, g)}"><span class="i">${icon(g.item.id)}</span>${ITEMS[g.item.id].name}${g.item.qty > 1 ? ` ×${g.item.qty}` : ''}
           <span class="dim">${itemWeight(g.item).toFixed(1)} kg</span></div>`).join('')
       : '<div class="dim">Nothing on the ground here. Drag items out of the panel to drop them.</div>';
 
@@ -130,9 +137,9 @@ export class UI {
       const it = ITEMS[r.out];
       const ok = Object.entries(r.cost).every(([id, n]) => this.available(id) >= n);
       const cost = Object.entries(r.cost).map(([id, n]) =>
-        `<span class="${this.available(id) < n ? 'miss' : ''}">${ITEMS[id].icon} ${n}</span>`).join(' ');
+        `<span class="${this.available(id) < n ? 'miss' : ''}">${n} ${ITEMS[id].name}</span>`).join(', ');
       const busy = cr && cr.r === r;
-      return `<div class="recipe" title="${it.desc}"><div class="i">${it.icon}</div>
+      return `<div class="recipe" title="${it.desc}"><div class="i">${icon(r.out)}</div>
         <div class="info"><b>${it.name}</b> <span class="dim">${it.size.join('×')} · ${it.weight} kg · ${r.time}s</span><div class="cost">${cost}</div>
         ${busy ? `<div class="cbar"><div style="width:${(cr.t / cr.total) * 100}%"></div></div>` : ''}</div>
         <button data-r="${i}" ${ok && !cr ? '' : 'disabled'}>${busy ? '…' : 'Craft'}</button></div>`;
@@ -174,7 +181,7 @@ export class UI {
       if (it.qty > 1) acts.push(['split', 'Split']);
       acts.push(['drop', 'Drop']);
     }
-    el.innerHTML = `<div class="dh"><span class="i">${def.icon}</span><div><b>${def.name}</b><div class="dim">${meta.join(' · ')}</div></div></div>
+    el.innerHTML = `<div class="dh"><span class="i">${icon(it.id)}</span><div><b>${def.name}</b><div class="dim">${meta.join(' · ')}</div></div></div>
       <div class="desc">${def.desc}</div>
       <div class="acts">${acts.map(([a, l]) => `<button data-a="${a}" class="${a === 'drop' ? 'drop' : ''}">${l}</button>`).join('')}</div>`;
     for (const b of el.querySelectorAll('button')) b.onclick = () => this.action(b.dataset.a, sel);
@@ -263,7 +270,8 @@ export class UI {
     d.w = w; d.h = h;
     this.ghost.style.width = `${w * CELL}px`;
     this.ghost.style.height = `${h * CELL}px`;
-    this.ghost.innerHTML = `<span style="font-size:${Math.min(w, h) > 1 ? 34 : 24}px">${ITEMS[d.item.id].icon}</span>`;
+    const [bw, bh] = ITEMS[d.item.id].size;
+    this.ghost.innerHTML = `<img class="gi" src="${ICONS[d.item.id]}" alt="" style="width:${bw * CELL - 4}px;height:${bh * CELL - 4}px;transform:translate(-50%,-50%) rotate(${(w !== bw) ? 90 : 0}deg)">`;
   }
 
   // Where the ghost would land: { grid, c, x, y } | { slot } | { quick } | { ground } | null
@@ -358,12 +366,12 @@ export class UI {
     $('body-temp').textContent = `${stats.bodyTemp.toFixed(1)}°C`;
     if (weather) {
       const amb = this.ambient ?? 0;
-      $('weather').textContent = `${weather.icon} ${weather.name} · ${Math.round(amb)}°C · feels ${Math.round(stats.feelsLike)}°C`;
+      $('weather').textContent = `${weather.name} · ${Math.round(amb)}°C · feels ${Math.round(stats.feelsLike)}°C`;
     }
     this._condT = (this._condT || 0) - dt;
     if (this._condT <= 0) {
       this._condT = 0.25;
-      const html = stats.conditions.map((c) => `<div class="${c.bad ? 'bad' : ''}">${c.icon} ${c.label}</div>`).join('');
+      const html = stats.conditions.map((c) => `<div class="${c.bad ? 'bad' : ''}">${c.label}</div>`).join('');
       if (html !== this._condHtml) { $('conditions').innerHTML = html; this._condHtml = html; }
     }
     // Keep the open panel current (nearby items, crafting progress, spoilage)
