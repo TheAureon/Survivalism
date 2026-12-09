@@ -10,7 +10,8 @@ import { Weather } from './world/weather.js';
 import { Player } from './entities/player.js';
 import { Wildlife } from './entities/animals.js';
 import { Input } from './input.js';
-import { Inventory, ITEMS, TOOL_STATS, HOTBAR_SIZE, CARRY_LIMIT } from './items.js';
+import { Inventory, ITEMS, TOOL_STATS, QUICK_SLOTS, CARRY_LIMIT, spoil } from './items.js';
+import { GroundItems } from './world/ground.js';
 import { Survival } from './survival.js';
 import { UI } from './ui.js';
 import { Sound } from './audio.js';
@@ -74,26 +75,26 @@ class Game {
     };
 
     this.input = new Input(this.canvas);
+    this.ground = new GroundItems(this.scene, this.terrain);
     this.inv = new Inventory();
     this.inv.now = this.env.totalHours;
+    this.inv.onOverflow = (it) => {
+      this.ground.drop(it, this.player.pos.x, this.player.pos.z);
+      this.hint('full', `No room to carry the ${ITEMS[it.id].name} — it's on the ground.`, 1);
+    };
     this.stats = new Survival();
     this.ui = new UI(this.inv);
     this.sound = new Sound();
-    this.ui.onCraft = (recipe) => {
-      if (this.inv.craft(recipe)) {
-        this.sound.craft();
-        this.ui.log(`Crafted ${ITEMS[recipe.out].icon} ${ITEMS[recipe.out].name}`);
-        this.updateOutfit();
-        this.updateHeld();
-      }
-    };
-    this.ui.onUse = (id) => this.useItem(id);
-    this.ui.onDrop = (id) => {
-      this.inv.remove(id, 1);
-      this.ui.log(`Dropped ${ITEMS[id].icon} ${ITEMS[id].name}`);
-      this.updateOutfit();
-      this.updateHeld();
-    };
+    const uiChange = this.inv.onChange;
+    this.inv.onChange = () => { uiChange(); this.updateHeld(); this.updateOutfit(); };
+    this.crafting = null;
+    this.swap = null;
+    this.ui.available = (id) => this.inv.count(id) + this.groundCount(id);
+    this.ui.nearby = () => this.ground.near(this.player.pos.x, this.player.pos.z, 2.5);
+    this.ui.onCraft = (recipe) => this.startCraft(recipe);
+    this.ui.onUse = (item) => this.useItem(item);
+    this.ui.onDrop = (item) => this.dropItem(item);
+    this.ui.onTake = (g, target, x, y, rot) => this.takeGround(g, target, x, y, rot);
     this.weather.onChange = (st) => this.ui.log(`${st.icon} The weather turns: ${st.name.toLowerCase()}`);
 
     this.player.onStep = (surface, running) => this.sound.step(surface, running);
@@ -171,13 +172,11 @@ class Game {
   }
 
   updateHeld() {
-    const id = this.inv.selectedItem;
-    const visual = id && ITEMS[id].held ? id : null;
-    this.player.setHeld(visual);
+    this.player.setHeld(this.inv.handsId);
   }
 
   updateOutfit() {
-    const has = this.inv.count('fur_coat') > 0;
+    const has = this.inv.equip.body?.id === 'fur_coat';
     if (has !== this.hasCoat) {
       this.hasCoat = has;
       this.player.character.setOutfit(has);
@@ -187,7 +186,8 @@ class Game {
 
   respawn() {
     this.stats.reset();
-    this.inv.clear();
+    this.crafting = this.swap = null;
+    this.ui.crafting = null;
     this.player.respawn(this.spawnPoint);
     this.updateOutfit();
     this.updateHeld();
@@ -201,6 +201,9 @@ class Game {
   die() {
     this.running = false;
     this.endSleep(null);
+    // Everything you carried stays where you fell
+    const p = this.player.pos;
+    for (const it of this.inv.takeAll()) this.ground.drop(it, p.x, p.z, 0.9);
     document.getElementById('death-cause').textContent = `You ${this.stats.cause || 'died'}. You survived ${Math.max(0, Math.floor(this.env.totalHours - this.startHours))} hours, until day ${this.env.day}.`;
     document.getElementById('death').classList.remove('hidden');
     this.input.unlock();
@@ -284,7 +287,7 @@ class Game {
   }
 
   heldTool() {
-    const id = this.inv.selectedItem;
+    const id = this.inv.handsId;
     return id && ITEMS[id].tool ? id : 'none';
   }
 
@@ -294,19 +297,147 @@ class Game {
     this.ui.log(`+${n} ${ITEMS[id].icon} ${ITEMS[id].name}`);
   }
 
+  // Wear down a specific tool instance; it breaks at zero condition
+  wearItem(item, amount = 1) {
+    if (!item || item.cond == null) return;
+    const before = item.cond;
+    item.cond -= amount / ITEMS[item.id].durability;
+    if (item.cond <= 0) {
+      this.inv.destroy(item);
+      this.ui.log(item.id === 'torch' ? '🔥 Your torch burned out.' : `💥 Your ${ITEMS[item.id].name} broke!`);
+    } else if (Math.floor(before * 20) !== Math.floor(item.cond * 20)) this.inv.changed();
+  }
+
   wearTool(id, amount = 1) {
-    if (this.inv.wear(id, amount)) {
-      this.ui.log(id === 'torch' ? '🔥 Your torch burned out.' : `💥 Your ${ITEMS[id].name} broke!`);
-      this.updateHeld();
+    if (this.inv.handsId === id) this.wearItem(this.inv.hands, amount);
+  }
+
+  // ---------- items on the ground ----------
+  groundNear() { return this.ground.near(this.player.pos.x, this.player.pos.z, 2.5); }
+
+  groundCount(id) {
+    return this.groundNear().reduce((n, g) => n + (g.item.id === id ? g.item.qty : 0), 0);
+  }
+
+  dropItem(item) {
+    const p = this.player.pos;
+    this.inv.destroy(item);
+    const dir = this.player.lookDir();
+    const l = Math.hypot(dir.x, dir.z) || 1;
+    this.ground.drop(item, p.x + (dir.x / l) * 0.8, p.z + (dir.z / l) * 0.8, 0.25);
+    this.ui.log(`Dropped ${ITEMS[item.id].icon} ${ITEMS[item.id].name}${item.qty > 1 ? ` ×${item.qty}` : ''}`);
+    this.sound.pickup();
+  }
+
+  // Pick up a ground item, optionally to a specific place. Returns an error or null.
+  takeGround(g, target, x, y, rot) {
+    if (!this.ground.list.includes(g)) return null;
+    const it = g.item;
+    let err = null;
+    if (target) err = this.inv.move(it, target, x, y, rot);
+    else if (!this.inv.store(it)) err = `No room for the ${ITEMS[it.id].name}. Free your hands or make space.`;
+    if (!err && (it.qty <= 0 || this.inv.locate(it))) this.ground.take(g);
+    if (!err) this.sound.pickup();
+    return err;
+  }
+
+  // Use up crafting materials: carried items first, then the pile on the ground
+  consumeMaterial(id, n) {
+    const have = Math.min(n, this.inv.count(id));
+    if (have) this.inv.remove(id, have);
+    n -= have;
+    for (const g of this.groundNear()) {
+      if (n <= 0) break;
+      if (g.item.id !== id) continue;
+      const take = Math.min(n, g.item.qty);
+      g.item.qty -= take;
+      n -= take;
+      if (g.item.qty <= 0) this.ground.take(g);
+    }
+  }
+
+  startCraft(recipe) {
+    if (this.crafting) return;
+    const ok = Object.entries(recipe.cost).every(([id, n]) => this.inv.count(id) + this.groundCount(id) >= n);
+    if (!ok) return this.hint('craft', 'Missing materials.');
+    this.crafting = { r: recipe, t: 0, total: recipe.time };
+    this.ui.crafting = this.crafting;
+    this.ui.renderInventory();
+  }
+
+  updateCraft(dt) {
+    const c = this.crafting;
+    if (!c) return;
+    if (this.player.speed > 0.8 || this.player.swimming) {
+      this.crafting = this.ui.crafting = null;
+      this.ui.setProgress(null);
+      return this.hint('craft', "You stop crafting — you can't do it on the move.");
+    }
+    c.t += dt;
+    if (!this.ui.inventoryOpen) this.ui.setProgress(c.t / c.total);
+    if (c.t < c.total) return;
+    this.crafting = this.ui.crafting = null;
+    this.ui.setProgress(null);
+    const r = c.r;
+    if (!Object.entries(r.cost).every(([id, n]) => this.inv.count(id) + this.groundCount(id) >= n)) return this.hint('craft', 'Materials went missing — crafting failed.');
+    for (const [id, n] of Object.entries(r.cost)) this.consumeMaterial(id, n);
+    this.inv.add(r.out, 1);
+    this.sound.craft();
+    this.ui.log(`Crafted ${ITEMS[r.out].icon} ${ITEMS[r.out].name}`);
+  }
+
+  // Getting something out takes time: a backpack is slower than a pocket
+  startSwap(item) {
+    if (this.swap) return;
+    if (item === this.inv.hands) {
+      if (!this.inv.holster()) this.hint('hands', `No room to put the ${ITEMS[item.id].name} away. Drop it (G) or make space.`);
+      return;
+    }
+    const where = this.inv.locate(item);
+    const t = where === this.inv.equip.back?.grid ? 1.6 : where === this.inv.equip.body?.grid ? 0.6 : where === this.inv.pockets ? 0.4 : 0.3;
+    this.swap = { item, t: 0, total: t };
+  }
+
+  updateSwap(dt) {
+    const s = this.swap;
+    if (!s) return;
+    s.t += dt;
+    this.ui.setProgress(s.t / s.total);
+    if (s.t < s.total) return;
+    this.swap = null;
+    this.ui.setProgress(null);
+    if (!this.inv.locate(s.item)) return;
+    const err = this.inv.takeInHands(s.item);
+    if (err) this.hint('hands', err);
+  }
+
+  tickGround() {
+    const now = this.env.totalHours;
+    for (const g of [...this.ground.list]) {
+      const r = spoil(g.item, now);
+      if (r === 'rotted') this.ground.take(g);
+      if (g.item.grid) for (const p of [...g.item.grid.slots]) if (spoil(p.item, now) === 'rotted') g.item.grid.remove(p.item);
     }
   }
 
   // ---------- consumables ----------
-  useItem(id) {
+  useItem(item) {
+    if (!item) return;
+    const id = item.id;
     const it = ITEMS[id];
     const s = this.stats;
-    if (!it || !this.inv.count(id)) return;
     if (id === 'bedroll') { this.trySleep(); return; }
+    if (it.capacity) {
+      if (!item.water) return this.hint('empty', 'The waterskin is empty. Fill it at the shore [F].');
+      if (s.water > 97) return this.hint('notthirsty', "You're not thirsty.");
+      s.water = Math.min(100, s.water + 25);
+      if (!item.boiled && Math.random() < 0.2) s.infectWater(10 + Math.random() * 8);
+      item.water -= 1;
+      if (!item.water) item.boiled = false;
+      this.sound.drink();
+      this.inv.changed();
+      return;
+    }
     if (it.treats === 'bleeding') {
       if (s.cond.bleeding <= 0.02) { this.hint('nobleed', 'You have no wounds to dress.'); return; }
       s.cond.bleeding = 0;
@@ -325,15 +456,11 @@ class Game {
         this.hint('poison', '🤢 Your stomach turns. That was a mistake…', 0);
       }
       this.sound.eat();
-    } else if (it.water) {
-      if (s.water > 97) { this.hint('notthirsty', "You're not thirsty."); return; }
-      s.water = Math.min(100, s.water + it.water);
-      if (it.sickness && Math.random() < it.sickness) s.infectWater(10 + Math.random() * 8);
-      this.sound.drink();
     } else return;
-    this.inv.remove(id);
-    this.updateHeld();
+    this.inv.consume(item);
   }
+
+  waterskins() { return [...this.inv.all()].filter((it) => ITEMS[it.id].capacity); }
 
   // ---------- sleep ----------
   trySleep(forced = false) {
@@ -354,6 +481,7 @@ class Game {
     this.ui.toggleInventory(false);
     this.ui.showSleep(true, this.env.clockString(), forced ? 'You collapse from exhaustion…' : 'Sleeping…');
     const where = this.shelterAt(p.x, p.z) ? 'in the lean-to' : this.inv.count('bedroll') ? 'on your bedroll' : 'on the hard ground';
+    this.crafting = this.ui.crafting = this.swap = null;
     this.ui.log(`😴 You lie down ${where}.`);
   }
 
@@ -409,12 +537,12 @@ class Game {
     if (carcass) {
       prompt = `[E] Skin the ${carcass.kind}`;
       action = () => {
-        const blade = ['axe', 'spear'].find((t) => inv.count(t));
+        const blade = [...inv.all()].find((t) => t.id === 'axe' || t.id === 'spear');
         if (!blade) return this.hint('skin', 'You need a blade (axe or spear) to skin it.');
         carcass.harvested = true;
         this.gain('raw_meat', carcass.sp.meat);
         this.gain('hide', carcass.sp.hide);
-        this.wearTool(blade, 2);
+        this.wearItem(blade, 2);
         this.sound.hitFlesh();
       };
     } else if (fire) {
@@ -437,19 +565,42 @@ class Game {
         action2 = () => this.takeMeat(fire);
       } else if (fire.boiling && fire.boiling.t >= BOIL_TIME) {
         lines.push('[F] Take boiled water');
-        action2 = () => { this.gain('water_clean', fire.boiling.n); fire.boiling = null; this.sound.pickup(); };
+        action2 = () => {
+          // Pour into empty skins or ones already holding boiled water
+          let n = fire.boiling.n;
+          for (const w of this.waterskins()) {
+            if (w.water && !w.boiled) continue;
+            const add = Math.min(n, ITEMS.waterskin.capacity - w.water);
+            if (add > 0) { w.water += add; w.boiled = true; n -= add; }
+          }
+          if (n === fire.boiling.n) return this.hint('boil', 'You need an empty waterskin to pour the boiled water into.');
+          if (n > 0) this.ui.log('Some of the boiled water had nowhere to go and was spilled.');
+          fire.boiling = null;
+          this.inv.changed();
+          this.sound.pickup();
+        };
       } else if (fire.lit && inv.count('raw_meat') && fire.cooking.length < 4) {
         lines.push(`[F] Put meat on the spit${state ? ` (cooking ${Math.round(fire.cookProgress * 100)}%)` : ''}`);
         action2 = () => {
           while (inv.count('raw_meat') && fire.addMeat()) inv.remove('raw_meat');
           this.updateHeld();
         };
-      } else if (fire.lit && inv.count('water_dirty') && !fire.boiling) {
+      } else if (fire.lit && !fire.boiling && this.waterskins().some((w) => w.water && !w.boiled)) {
         lines.push('[F] Boil water');
-        action2 = () => { const n = inv.count('water_dirty'); inv.remove('water_dirty', n); fire.boiling = { t: 0, n }; };
+        action2 = () => {
+          let n = 0;
+          for (const w of this.waterskins()) if (w.water && !w.boiled) { n += w.water; w.water = 0; }
+          fire.boiling = { t: 0, n };
+          this.inv.changed();
+        };
       } else if (state === 'cooking') lines.push(`Cooking… ${Math.round(fire.cookProgress * 100)}%`);
       else if (fire.boiling) lines.push(`Boiling… ${Math.round(Math.min(1, fire.boiling.t / BOIL_TIME) * 100)}%`);
       prompt = lines.join('   ');
+    } else if (this.groundTarget) {
+      const g = this.groundTarget;
+      const def = ITEMS[g.item.id];
+      prompt = `[E] Pick up ${def.name}${g.item.qty > 1 ? ` ×${g.item.qty}` : ''} (${def.size.join('×')})`;
+      action = () => { const err = this.takeGround(g); if (err) this.hint('full', err, 1); };
     } else if (target && target.pickup) {
       prompt = `[E] Pick up ${target.kind === 'stick' ? 'stick' : 'stone'}`;
       action = () => {
@@ -463,8 +614,8 @@ class Game {
         if (this.veg.pickBerries(target)) { this.gain('berries', 4 + Math.floor(Math.random() * 4)); this.sound.pickup(); }
       };
     } else if (this.canDrink()) {
-      const room = inv.waterCapacity - inv.waterCarried;
-      prompt = '[E] Drink (untreated)' + (room > 0 ? '   [F] Fill waterskin' : '');
+      const skins = this.waterskins().filter((w) => w.water < ITEMS.waterskin.capacity);
+      prompt = '[E] Drink (untreated)' + (skins.length ? `   [F] Fill waterskin${skins.length > 1 ? 's' : ''}` : '');
       action = () => {
         if (this.drinkCooldown > 0) return;
         if (this.stats.water > 97) return this.hint('notthirsty', "You're not thirsty.");
@@ -473,7 +624,12 @@ class Game {
         if (Math.random() < 0.07) this.stats.infectWater(10 + Math.random() * 8);
         this.sound.drink();
       };
-      if (room > 0) action2 = () => { this.gain('water_dirty', room); this.sound.drink(); };
+      if (skins.length) action2 = () => {
+        for (const w of skins) { w.water = ITEMS.waterskin.capacity; w.boiled = false; }
+        this.inv.changed();
+        this.ui.log('👝 Filled with lake water — boil it before drinking.');
+        this.sound.drink();
+      };
     } else if (shelter) {
       prompt = '[E] Sleep in the lean-to';
       action = () => this.trySleep();
@@ -483,11 +639,11 @@ class Game {
       prompt = `${names[target.kind]} — [LMB] ${verb}`;
     }
 
-    const id = inv.selectedItem;
+    const id = inv.handsId;
     if (!prompt && id) {
       const it = ITEMS[id];
       if (it.food) prompt = `[LMB] Eat ${it.name}`;
-      else if (it.water) prompt = `[LMB] Drink ${it.name}`;
+      else if (it.capacity) prompt = inv.hands.water ? `[LMB] Drink (${inv.hands.boiled ? 'boiled' : 'untreated'})` : 'Waterskin is empty';
       else if (it.treats) prompt = `[LMB] Apply ${it.name}`;
       else if (id === 'bedroll') prompt = '[LMB] Sleep';
       else if (it.placeable) prompt = `[LMB] Place ${it.name}`;
@@ -507,19 +663,25 @@ class Game {
   }
 
   handlePrimary(dt) {
-    const id = this.inv.selectedItem;
+    const item = this.inv.hands;
+    const id = item?.id;
     const it = id ? ITEMS[id] : null;
     this.attackCooldown -= dt;
     this.useCooldown -= dt;
     this.drinkCooldown -= dt;
 
     if ((this.input.mouse.left || this.input.mouse.leftPressed) && this.attackCooldown <= 0) {
-      if (it && (it.food || it.water || it.treats || id === 'bedroll')) {
-        if (this.input.mouse.leftPressed) { this.useItem(id); this.attackCooldown = 0.6; }
+      if (this.swap) return;
+      if (it && (it.food || it.capacity || it.treats || id === 'bedroll')) {
+        if (this.input.mouse.leftPressed) { this.useItem(item); this.attackCooldown = 0.6; }
         return;
       }
       if (it && it.placeable) {
-        if (this.input.mouse.leftPressed) this.place(id);
+        if (this.input.mouse.leftPressed) this.place(item);
+        return;
+      }
+      if (it && !it.tool) {
+        if (this.input.mouse.leftPressed) this.hint('hands', `Your hands are full (${it.name}). [H] put away · [G] drop`);
         return;
       }
       // Swing
@@ -585,7 +747,8 @@ class Game {
     }
   }
 
-  place(id) {
+  place(item) {
+    const id = item.id;
     const dir = this.player.lookDir();
     const len = Math.hypot(dir.x, dir.z) || 1;
     const dist = id === 'shelter' ? 3 : 2.2;
@@ -594,7 +757,7 @@ class Game {
     const y = this.terrain.heightAt(x, z);
     if (y < WATER_LEVEL + 0.3 || this.terrain.slopeAt(x, z) > (id === 'shelter' ? 0.2 : 0.35)) return this.hint('place', "Can't place that here — find flatter, dry ground.");
     if (this.veg.query(x, z, id === 'shelter' ? 1.8 : 1).some((o) => o.radius > 0)) return this.hint('place', 'Too close to something.');
-    this.inv.remove(id);
+    this.inv.destroy(item);
     if (id === 'campfire') {
       this.campfires.push(new Campfire(this.scene, x, y, z));
       this.ui.log('🔥 Fire lit with ~2 hours of fuel. Add wood [E] to keep it burning.');
@@ -605,18 +768,29 @@ class Game {
       this.ui.log('⛺ Lean-to built. Sleep and shelter from rain under it.');
     }
     this.sound.craft();
-    this.updateHeld();
   }
 
   handleKeys() {
     const inp = this.input;
-    for (let i = 0; i < HOTBAR_SIZE; i++) {
-      if (inp.hit(`Digit${i + 1}`)) { this.inv.selected = i; this.ui.refresh(); this.updateHeld(); }
-    }
-    if (inp.mouse.wheel) {
-      this.inv.selected = (this.inv.selected + inp.mouse.wheel + HOTBAR_SIZE) % HOTBAR_SIZE;
-      this.ui.refresh();
-      this.updateHeld();
+    const inv = this.inv;
+    if (!this.ui.inventoryOpen) {
+      for (let i = 0; i < QUICK_SLOTS; i++) {
+        if (!inp.hit(`Digit${i + 1}`)) continue;
+        const it = inv.findByUid(inv.quick[i]);
+        if (it) this.startSwap(it);
+        else this.hint('quick', `Quick slot ${i + 1} is empty — bind items in the inventory (Tab).`);
+      }
+      if (inp.mouse.wheel) {
+        // Cycle through bound quick-slot items
+        const bound = inv.quick.map((u) => inv.findByUid(u)).filter(Boolean);
+        if (bound.length) {
+          const cur = bound.indexOf(inv.hands);
+          const next = bound[(cur + inp.mouse.wheel + bound.length * 2) % bound.length];
+          if (next && next !== inv.hands) this.startSwap(next);
+        }
+      }
+      if (inp.hit('KeyH') && inv.hands) this.startSwap(inv.hands);
+      if (inp.hit('KeyG') && inv.hands) this.dropItem(inv.hands);
     }
     if (inp.hit('KeyV')) this.player.toggleMode();
     if (inp.hit('KeyZ')) this.trySleep();
@@ -644,8 +818,11 @@ class Game {
       this.handleKeys();
       this.player.update(dt, this.input, this.stats);
       this.target = this.findTarget();
+      this.groundTarget = this.ground.pick(this.rayOrigin(), this.player.lookDir(), 2.8);
       this.handleInteract();
       this.handlePrimary(dt);
+      this.updateSwap(dt);
+      this.updateCraft(dt);
     } else {
       this.player.update(dt, this.input, this.stats);
       this.updateSleep(gh);
@@ -670,7 +847,7 @@ class Game {
     const shelter = this.shelterAt(p.x, p.z);
     const canopy = this.underCanopy(p.x, p.z);
     const depth = WATER_LEVEL - this.terrain.heightAt(p.x, p.z);
-    const holdingTorch = this.inv.selectedItem === 'torch';
+    const holdingTorch = this.inv.handsId === 'torch';
     const ambient = this.weather.ambient(this.env.time, p.y);
     this.ui.ambient = ambient;
     const speed = this.player.speed;
@@ -687,7 +864,7 @@ class Game {
       rain: this.weather.rain,
       rainExposure: canopy ? 0.35 : 1,
       sun: this.env.daylight * this.weather.cur.sun,
-      insulation: 8 + (this.hasCoat ? 10 : 0) + (this.sleeping && this.inv.count('bedroll') ? 6 : 0) + (shelter ? 3 : 0),
+      insulation: 8 + (this.hasCoat ? ITEMS.fur_coat.warmth : 0) + (this.sleeping && this.inv.count('bedroll') ? 6 : 0) + (shelter ? 3 : 0),
       fireHeat: this.fireHeat() + (holdingTorch ? 3 : 0),
       carry: this.inv.weight,
       carryLimit: CARRY_LIMIT,
@@ -698,6 +875,8 @@ class Game {
     }
     if (holdingTorch) this.wearTool('torch', gh * 60);
     for (const m of this.inv.tick(this.env.totalHours)) this.ui.log(`🦴 ${m}`);
+    this.groundTimer = (this.groundTimer || 0) - dt;
+    if (this.groundTimer <= 0) { this.groundTimer = 3; this.tickGround(); }
     if (!this.stats.alive) this.die();
 
     this.weather.update(dt, gh, this.camera, !!shelter);

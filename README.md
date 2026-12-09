@@ -30,12 +30,14 @@ For a production build, run `npm run build`. The static site goes into `dist/`.
 | Shift | Sprint (uses stamina) |
 | Space | Jump, or swim up |
 | Mouse | Look |
-| Left click | Attack, chop or mine; eat, drink or apply the selected item; place a kit |
-| E | Main interaction: drink, pick up, pick berries, skin animals, add wood to a fire, sleep in a lean-to |
+| Left click | Attack, chop or mine with the tool in your hands; eat, drink or apply what you're holding; place a kit |
+| E | Main interaction: drink, pick up (including items on the ground), pick berries, skin animals, add wood to a fire, sleep in a lean-to |
 | F | Second interaction: fill your waterskin, put meat on the fire or take it off, boil water |
 | Z | Sleep / wake up |
-| 1–8 / mouse wheel | Select a hotbar slot |
-| Tab / I | Inventory (use, drop, assign to hotbar) and crafting |
+| 1–8 / mouse wheel | Take a quick-slot item into your hands (press again to put it away) |
+| H | Put away what you're holding |
+| G | Drop what you're holding |
+| Tab / I | Inventory and crafting (the world keeps running) |
 | V | Switch between first and third person |
 | M | Mute |
 | Esc | Pause |
@@ -52,10 +54,25 @@ The game aims for realistic survival rather than an arcade health bar.
   - Bad landings can sprain your ankle: you limp, and you can't sprint or jump. A splint makes it heal 3× faster.
   - Raw or spoiled meat can give you food poisoning: you vomit, and lose food, water and stamina.
   - Untreated lake water can give you dysentery, which drains water quickly. Boil your water.
-- **Food spoils.** Raw meat spoils in under a day. Cooked meat keeps for about three days, and berries rot after two. Hotbar dots show how fresh your food is.
+- **Food spoils.** Raw meat spoils in under a day. Cooked meat keeps for about three days, and berries rot after two. Coloured dots on items show how fresh your food is.
 - **Fire.** A fire starts with about 2 hours of fuel. Add wood to keep it going; rain burns fuel faster unless the fire is next to a lean-to. To relight a dead fire you need fibre for tinder. Cooking takes time, and meat left on the spit too long burns.
 - **Tools.** You can't fell trees or break rock with your bare hands. Start with fallen sticks, loose stones and bush fibre, then craft an axe or pickaxe. Tools wear out and break, and torches burn down. You need a blade to skin an animal.
-- **Weight.** You can carry 25 kg comfortably. Over that you move slower and tire faster, and well over it you can't sprint or jump. Drop items from the inventory.
+- **Weight.** You can carry 25 kg comfortably. Over that you move slower and tire faster, and well over it you can't sprint or jump.
+
+## Inventory
+Space is limited as well as weight, so you have to choose what to carry.
+
+- **Grids.** Every item has a size (a stone is 1×1, branches 1×2, an axe 1×3, a hide 2×2, a spear 1×6) and has to fit in a grid. You start with only 4×2 pockets.
+- **Equipment.** You have three slots:
+  - **Hands** hold one item of any size. A spear, a lean-to kit or a hide you can't fit anywhere else you carry in your hands, and then you can't use a tool.
+  - **Back** holds a woven pack (5×4 storage) or a hide backpack (6×6).
+  - **Body** holds the fur coat. It's only warm while you wear it, and it adds 4×2 pockets.
+- **Stacks and instances.** Stacks are small and realistic (3 branches, 3 stones, 15 handfuls of fibre, 1 piece of meat). Every item has its own condition and freshness, and each waterskin knows how much water it holds and whether that water was boiled.
+- **Moving items.** In the inventory (Tab), drag items between grids and slots and press **R** while dragging to rotate them. Drop an item onto a stack of the same thing to merge them. Drag an item outside the panel to put it on the ground. Click an item for its details and actions (eat, hold, wear, split, drop). Double-click to hold or wear it.
+- **Quick slots.** Hover an item and press 1–8, or drag it onto a quick slot. In play, 1–8 take that item into your hands. Getting something out takes time: a pocket is quick, a backpack takes over a second.
+- **The ground.** Anything that doesn't fit falls at your feet, and dropped items stay where they land. Look at them and press E to pick them up, or drag them in from the "On the ground" list. Crafting can use materials piled on the ground nearby, so build a stockpile at camp.
+- **Crafting** takes time (3–20 s), and moving cancels it.
+- **Death.** When you die, everything you carried is left where you fell. Go back and get it.
 
 ## Project layout
 ```
@@ -63,11 +80,12 @@ src/
   main.js              game loop, interaction, combat, sleep, wiring
   noise.js             seeded RNG, simplex and tileable noise
   input.js             keyboard/mouse with pointer lock
-  items.js             items, recipes, tool stats, inventory (weight, spoilage, durability)
+  items.js             items, recipes, tool stats, grid containers and inventory (instances, stacks, equipment)
   survival.js          physiology: body temperature, wetness, metabolism, rest, conditions
-  ui.js                HUD, conditions, hotbar, inventory and crafting panel
+  ui.js                HUD, conditions, quick slots, drag-and-drop inventory and crafting panel
   audio.js             procedural WebAudio sound effects and ambience
   world/
+    ground.js          items lying on the ground (dropped, overflow, death stash)
     terrain.js         island height field, splat-blended terrain shader
     textures.js        procedural canvas textures (ground, bark, leaves, water normals)
     environment.js     sky and clouds, sun and moon, fog, stars, water, day/night

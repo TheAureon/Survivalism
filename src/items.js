@@ -1,44 +1,51 @@
-// Item definitions, recipes and the inventory (weight, spoilage, durability).
+// Item definitions, recipes and a spatial (grid-based) inventory.
+//
+// Every item in the world is an individual instance with its own condition,
+// freshness, stack size and (for packs/coats) its own storage grid. Items
+// occupy w×h cells and must physically fit in a container.
 
-// weight in kg. spoil: game hours until it goes off (spoilsTo: what it becomes,
-// null = rots away). durability: uses before the item breaks.
+// size: [w, h] in grid cells. stack: max per stack. weight: kg per unit.
+// spoil: game hours until it goes off (spoilsTo: what it becomes, null = rots away).
+// durability: uses before it breaks. grid: storage it provides when equipped.
 export const ITEMS = {
-  wood: { name: 'Wood', icon: '🪵', weight: 1.5, desc: 'Logs and branches. Fuel and building material.' },
-  stone: { name: 'Stone', icon: '🪨', weight: 2, desc: 'Rough stone for tools and fire rings.' },
-  fiber: { name: 'Plant Fibre', icon: '🌿', weight: 0.1, desc: 'Cordage and tinder.' },
-  hide: { name: 'Animal Hide', icon: '🟫', weight: 1, desc: 'Raw hide.' },
-  berries: { name: 'Berries', icon: '🫐', weight: 0.05, food: 4, water: 2, spoil: 48, spoilsTo: null, held: true, desc: 'A small snack. Rots in ~2 days.' },
-  raw_meat: { name: 'Raw Meat', icon: '🥩', weight: 0.5, food: 12, spoil: 20, spoilsTo: 'spoiled_meat', poison: 0.6, held: true, desc: 'Cook it! Eating it raw will likely make you ill. Spoils in under a day.' },
-  cooked_meat: { name: 'Cooked Meat', icon: '🍖', weight: 0.4, food: 30, spoil: 72, spoilsTo: 'spoiled_meat', held: true, desc: 'Filling and safe. Keeps for ~3 days.' },
-  burnt_meat: { name: 'Charred Meat', icon: '🥓', weight: 0.3, food: 10, spoil: 96, spoilsTo: null, held: true, desc: 'Left on the fire too long. Barely edible.' },
-  spoiled_meat: { name: 'Spoiled Meat', icon: '🦴', weight: 0.5, food: 8, poison: 1, held: true, desc: 'Rotten. Eating this will make you sick.' },
-  water_dirty: { name: 'Untreated Water', icon: '🫗', weight: 0.5, water: 25, sickness: 0.2, held: true, desc: 'Lake water in a waterskin. Boil it at a fire to make it safe.' },
-  water_clean: { name: 'Boiled Water', icon: '💧', weight: 0.5, water: 25, held: true, desc: 'Safe drinking water.' },
-  bandage: { name: 'Bandage', icon: '🩹', weight: 0.05, held: true, treats: 'bleeding', desc: 'Stops bleeding and dresses wounds.' },
-  splint: { name: 'Splint', icon: '🦯', weight: 0.5, held: true, treats: 'sprain', desc: 'Supports a sprained ankle so it heals much faster.' },
-  axe: { name: 'Stone Axe', icon: '🪓', weight: 1.5, tool: true, held: true, durability: 90, desc: 'Fells trees. Needed to skin animals.' },
-  pickaxe: { name: 'Stone Pickaxe', icon: '⛏️', weight: 2, tool: true, held: true, durability: 90, desc: 'Breaks rock into usable stone.' },
-  spear: { name: 'Spear', icon: '🔱', weight: 1.5, tool: true, held: true, durability: 40, desc: 'Long reach, heavy damage. Can skin animals.' },
-  torch: { name: 'Torch', icon: '🔥', weight: 0.5, tool: true, held: true, durability: 240, burns: true, desc: 'Light and a little warmth. Burns ~4 hours while held.' },
-  campfire: { name: 'Campfire Kit', icon: '🏕️', weight: 6, placeable: true, held: true, desc: 'Place to make a fire ring (2h of fuel). Add wood to keep it going.' },
-  shelter: { name: 'Lean-to Kit', icon: '⛺', weight: 8, placeable: true, held: true, desc: 'Place a lean-to: keeps rain off, blocks wind, good sleep.' },
-  bedroll: { name: 'Bedroll', icon: '🛏️', weight: 2.5, held: true, desc: 'Sleep anywhere in relative comfort.' },
-  waterskin: { name: 'Waterskin', icon: '👝', weight: 0.3, desc: 'Lets you carry 3 portions of water. Fill at the shore.' },
-  fur_coat: { name: 'Fur Coat', icon: '🧥', weight: 2.5, wearable: true, desc: 'Worn automatically. Much warmer, especially at night.' },
+  wood: { name: 'Branches', icon: '🪵', size: [1, 2], stack: 3, weight: 1.5, desc: 'Firewood and building material.' },
+  stone: { name: 'Stone', icon: '🪨', size: [1, 1], stack: 3, weight: 1.2, desc: 'Fist-sized stones for tools and fire rings.' },
+  fiber: { name: 'Plant Fibre', icon: '🌿', size: [1, 1], stack: 15, weight: 0.05, desc: 'Cordage and tinder.' },
+  hide: { name: 'Animal Hide', icon: '🟫', size: [2, 2], stack: 1, weight: 1.5, desc: 'A raw hide. Bulky.' },
+  berries: { name: 'Berries', icon: '🫐', size: [1, 1], stack: 15, weight: 0.02, food: 2, water: 1, spoil: 48, spoilsTo: null, desc: 'A handful of berries. Rots in ~2 days.' },
+  raw_meat: { name: 'Raw Meat', icon: '🥩', size: [1, 1], stack: 1, weight: 0.6, food: 12, spoil: 20, spoilsTo: 'spoiled_meat', poison: 0.6, desc: 'Cook it! Eaten raw it will likely make you ill. Spoils in under a day.' },
+  cooked_meat: { name: 'Cooked Meat', icon: '🍖', size: [1, 1], stack: 1, weight: 0.45, food: 30, spoil: 72, spoilsTo: 'spoiled_meat', desc: 'Filling and safe. Keeps for ~3 days.' },
+  burnt_meat: { name: 'Charred Meat', icon: '🥓', size: [1, 1], stack: 1, weight: 0.35, food: 10, spoil: 96, spoilsTo: null, desc: 'Left on the fire too long. Barely edible.' },
+  spoiled_meat: { name: 'Spoiled Meat', icon: '🦴', size: [1, 1], stack: 1, weight: 0.6, food: 8, poison: 1, desc: 'Rotten. Eating this will make you sick.' },
+  bandage: { name: 'Bandage', icon: '🩹', size: [1, 1], stack: 4, weight: 0.05, treats: 'bleeding', desc: 'Stops bleeding and dresses wounds.' },
+  splint: { name: 'Splint', icon: '🦯', size: [1, 3], stack: 1, weight: 0.5, treats: 'sprain', desc: 'Supports a sprained ankle so it heals much faster.' },
+  waterskin: { name: 'Waterskin', icon: '👝', size: [1, 2], stack: 1, weight: 0.3, capacity: 3, desc: 'Holds 3 portions of water (+0.5 kg each). Fill at the shore, boil at a fire.' },
+  axe: { name: 'Stone Axe', icon: '🪓', size: [1, 3], stack: 1, weight: 1.5, tool: true, durability: 90, desc: 'Fells trees. Can skin animals.' },
+  pickaxe: { name: 'Stone Pickaxe', icon: '⛏️', size: [2, 3], stack: 1, weight: 2, tool: true, durability: 90, desc: 'Breaks rock into usable stone.' },
+  spear: { name: 'Spear', icon: '🔱', size: [1, 6], stack: 1, weight: 1.5, tool: true, durability: 40, desc: 'Long reach, heavy damage. Too long for most packs — carry it in your hands.' },
+  torch: { name: 'Torch', icon: '🔥', size: [1, 2], stack: 1, weight: 0.5, tool: true, durability: 240, desc: 'Light and a little warmth. Burns ~4 hours in your hands.' },
+  campfire: { name: 'Campfire Kit', icon: '🏕️', size: [2, 2], stack: 1, weight: 6, placeable: true, desc: 'Stones and kindling for a fire ring (2h of fuel).' },
+  shelter: { name: 'Lean-to Kit', icon: '⛺', size: [3, 3], stack: 1, weight: 8, placeable: true, desc: 'Poles and boughs for a lean-to: keeps rain off, blocks wind, good sleep.' },
+  bedroll: { name: 'Bedroll', icon: '🛏️', size: [3, 2], stack: 1, weight: 2.5, desc: 'Sleep anywhere in relative comfort (must be carried).' },
+  woven_pack: { name: 'Woven Pack', icon: '🧺', size: [3, 3], stack: 1, weight: 1, slot: 'back', grid: [5, 4], desc: 'A basket pack of woven fibre. 5×4 storage when worn on your back.' },
+  hide_pack: { name: 'Hide Backpack', icon: '🎒', size: [3, 4], stack: 1, weight: 2.5, slot: 'back', grid: [6, 6], desc: 'A sturdy hide backpack. 6×6 storage when worn on your back.' },
+  fur_coat: { name: 'Fur Coat', icon: '🧥', size: [3, 3], stack: 1, weight: 2.5, slot: 'body', grid: [4, 2], warmth: 10, desc: 'Worn on the body: much warmer, and has 4×2 pockets.' },
 };
 
 export const RECIPES = [
-  { out: 'axe', count: 1, cost: { wood: 3, stone: 2, fiber: 2 } },
-  { out: 'pickaxe', count: 1, cost: { wood: 3, stone: 3, fiber: 2 } },
-  { out: 'spear', count: 1, cost: { wood: 3, stone: 1, fiber: 2 } },
-  { out: 'torch', count: 1, cost: { wood: 1, fiber: 2 } },
-  { out: 'campfire', count: 1, cost: { wood: 4, stone: 5, fiber: 1 } },
-  { out: 'shelter', count: 1, cost: { wood: 10, fiber: 8 } },
-  { out: 'bandage', count: 1, cost: { fiber: 3 } },
-  { out: 'splint', count: 1, cost: { wood: 2, fiber: 3 } },
-  { out: 'waterskin', count: 1, cost: { hide: 1, fiber: 2 } },
-  { out: 'bedroll', count: 1, cost: { hide: 3, fiber: 4 } },
-  { out: 'fur_coat', count: 1, cost: { hide: 4, fiber: 4 } },
+  { out: 'axe', time: 6, cost: { wood: 3, stone: 2, fiber: 2 } },
+  { out: 'pickaxe', time: 6, cost: { wood: 3, stone: 3, fiber: 2 } },
+  { out: 'spear', time: 5, cost: { wood: 3, stone: 1, fiber: 2 } },
+  { out: 'torch', time: 3, cost: { wood: 1, fiber: 2 } },
+  { out: 'woven_pack', time: 12, cost: { fiber: 12, wood: 2 } },
+  { out: 'hide_pack', time: 14, cost: { hide: 3, fiber: 6, wood: 2 } },
+  { out: 'waterskin', time: 6, cost: { hide: 1, fiber: 2 } },
+  { out: 'campfire', time: 8, cost: { wood: 4, stone: 5, fiber: 1 } },
+  { out: 'shelter', time: 20, cost: { wood: 9, fiber: 8 } },
+  { out: 'bandage', time: 3, cost: { fiber: 3 } },
+  { out: 'splint', time: 4, cost: { wood: 2, fiber: 3 } },
+  { out: 'bedroll', time: 10, cost: { hide: 3, fiber: 4 } },
+  { out: 'fur_coat', time: 14, cost: { hide: 4, fiber: 4 } },
 ];
 
 // [treeDamage, rockDamage, creatureDamage, reach]
@@ -50,122 +57,361 @@ export const TOOL_STATS = {
   torch: [0, 0, 8, 2.3],
 };
 
-export const HOTBAR_SIZE = 8;
+export const QUICK_SLOTS = 8;
 export const CARRY_LIMIT = 25;
-export const WATERSKIN_CAPACITY = 3;
+export const POCKETS = [4, 2];
+
+let nextUid = 1;
+
+export function createItem(id, qty = 1, now = 0) {
+  const def = ITEMS[id];
+  const it = { uid: nextUid++, id, qty };
+  if (def.durability) it.cond = 1;
+  if (def.spoil) it.born = now;
+  if (def.capacity) it.water = 0, it.boiled = false;
+  if (def.grid) it.grid = new Container(def.name, def.grid[0], def.grid[1]);
+  return it;
+}
+
+export function itemWeight(it) {
+  const def = ITEMS[it.id];
+  let w = def.weight * it.qty + (it.water || 0) * 0.5;
+  if (it.grid) w += it.grid.weight;
+  return w;
+}
+
+export function itemSize(it, rot = false) {
+  const [w, h] = ITEMS[it.id].size;
+  return rot ? [h, w] : [w, h];
+}
+
+export function freshness(it, now) {
+  const def = ITEMS[it.id];
+  if (!def.spoil) return null;
+  return Math.max(0, 1 - (now - it.born) / def.spoil);
+}
+
+// Advance spoilage of one item. Returns 'spoiled', 'rotted' or null.
+export function spoil(it, now) {
+  const def = ITEMS[it.id];
+  if (!def.spoil || now - it.born < def.spoil) return null;
+  if (def.spoilsTo) { it.id = def.spoilsTo; delete it.born; return 'spoiled'; }
+  return 'rotted';
+}
+
+const overlaps = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+
+// A w×h grid of cells holding placed items: { item, x, y, rot }
+export class Container {
+  constructor(name, w, h) {
+    this.name = name;
+    this.w = w;
+    this.h = h;
+    this.slots = [];
+  }
+
+  get weight() { return this.slots.reduce((s, p) => s + itemWeight(p.item), 0); }
+
+  fits(item, x, y, rot, ignore = null) {
+    const [w, h] = itemSize(item, rot);
+    if (x < 0 || y < 0 || x + w > this.w || y + h > this.h) return false;
+    for (const p of this.slots) {
+      if (p.item === ignore || p.item === item) continue;
+      const [pw, ph] = itemSize(p.item, p.rot);
+      if (x < p.x + pw && x + w > p.x && y < p.y + ph && y + h > p.y) return false;
+    }
+    return true;
+  }
+
+  findSpot(item) {
+    for (const rot of [false, true]) {
+      for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
+        if (this.fits(item, x, y, rot)) return { x, y, rot };
+      }
+    }
+    return null;
+  }
+
+  place(item, x, y, rot) { this.slots.push({ item, x, y, rot }); }
+  remove(item) { this.slots = this.slots.filter((p) => p.item !== item); }
+  find(item) { return this.slots.find((p) => p.item === item) || null; }
+  itemAt(cx, cy) {
+    return this.slots.find((p) => {
+      const [w, h] = itemSize(p.item, p.rot);
+      return cx >= p.x && cx < p.x + w && cy >= p.y && cy < p.y + h;
+    }) || null;
+  }
+}
 
 export class Inventory {
   constructor() {
-    this.hotbar = new Array(HOTBAR_SIZE).fill(null);
-    this.selected = 0;
+    this.pockets = new Container('Pockets', POCKETS[0], POCKETS[1]);
+    this.equip = { hands: null, back: null, body: null };
+    this.quick = new Array(QUICK_SLOTS).fill(null); // item uids
+    this.now = 0;
     this.onChange = null;
-    this.now = 0; // game hours, kept in sync by the game
-    this.clear(true);
+    this.onOverflow = null; // (item) => void: called with items that do not fit
   }
 
-  count(id) { return this.counts[id] || 0; }
+  // Grids in search order: hands-free storage first
+  get containers() {
+    const list = [this.pockets];
+    if (this.equip.body?.grid) list.push(this.equip.body.grid);
+    if (this.equip.back?.grid) list.push(this.equip.back.grid);
+    return list;
+  }
 
+  // Every item the player carries, including equipment and nested contents
+  *all() {
+    for (const c of this.containers) for (const p of c.slots) yield p.item;
+    for (const k of ['back', 'body', 'hands']) if (this.equip[k]) yield this.equip[k];
+    if (this.equip.hands?.grid) for (const p of this.equip.hands.grid.slots) yield p.item;
+  }
+
+  get hands() { return this.equip.hands; }
+  get handsId() { return this.equip.hands?.id || null; }
+
+  locate(item) {
+    for (const c of this.containers) if (c.find(item)) return c;
+    for (const [slot, it] of Object.entries(this.equip)) if (it === item) return slot;
+    return null;
+  }
+
+  count(id) {
+    let n = 0;
+    for (const it of this.all()) if (it.id === id) n += it.qty;
+    return n;
+  }
+
+  get weight() {
+    let w = this.pockets.weight;
+    for (const it of Object.values(this.equip)) if (it) w += itemWeight(it);
+    return w;
+  }
+
+  changed() { this.onChange?.(); }
+
+  // Put an item instance somewhere sensible: merge stacks, then free space,
+  // then empty hands. Returns true if stored.
+  store(item, { merge = true, allowHands = true } = {}) {
+    const def = ITEMS[item.id];
+    const full = item.grid?.slots.length > 0; // a loaded pack can't be stuffed into another
+    if (merge && def.stack > 1) {
+      for (const c of this.containers) {
+        for (const p of c.slots) {
+          const o = p.item;
+          if (o.id !== item.id || o.qty >= def.stack) continue;
+          const n = Math.min(def.stack - o.qty, item.qty);
+          o.qty += n;
+          item.qty -= n;
+          if (def.spoil) o.born = Math.min(o.born, item.born);
+          if (item.qty <= 0) { this.changed(); return true; }
+        }
+      }
+    }
+    for (const c of full ? [] : this.containers) {
+      if (c === item.grid) continue;
+      const spot = c.findSpot(item);
+      if (spot) { c.place(item, spot.x, spot.y, spot.rot); this.autoQuick(item); this.changed(); return true; }
+    }
+    if (def.slot && !this.equip[def.slot] && !this.equip.hands) {
+      // A pack or coat you pick up empty-handed gets worn straight away
+      this.equip[def.slot] = item;
+      this.changed();
+      return true;
+    }
+    if (allowHands && !this.equip.hands) {
+      this.equip.hands = item;
+      this.autoQuick(item);
+      this.changed();
+      return true;
+    }
+    return false;
+  }
+
+  // Add new items by id. Anything that does not fit is passed to onOverflow.
   add(id, n = 1) {
-    this.counts[id] = this.count(id) + n;
     const def = ITEMS[id];
-    if (def.spoil) {
-      const list = (this.ages[id] ||= []);
-      for (let i = 0; i < n; i++) list.push(this.now);
+    let left = n;
+    let stored = 0;
+    while (left > 0) {
+      const q = Math.min(def.stack, left);
+      const it = createItem(id, q, this.now);
+      left -= q;
+      if (this.store(it)) stored += q;
+      else this.onOverflow?.(it);
     }
-    if (def.durability && this.dur[id] === undefined) this.dur[id] = def.durability;
-    if (def.held && !this.hotbar.includes(id)) {
-      const free = this.hotbar.indexOf(null);
-      if (free >= 0) this.hotbar[free] = id;
-    }
-    this.onChange?.();
+    return stored;
   }
 
+  autoQuick(item) {
+    const def = ITEMS[item.id];
+    if (!(def.tool || def.placeable || def.capacity || def.treats)) return;
+    if (this.quick.includes(item.uid)) return;
+    const free = this.quick.indexOf(null);
+    if (free >= 0) this.quick[free] = item.uid;
+  }
+
+  findByUid(uid) {
+    if (uid == null) return null;
+    for (const it of this.all()) if (it.uid === uid) return it;
+    for (const it of Object.values(this.equip)) if (it?.uid === uid) return it;
+    return null;
+  }
+
+  // Detach an item from wherever it is (grid or equipment slot)
+  detach(item) {
+    for (const c of this.containers) if (c.find(item)) { c.remove(item); return true; }
+    if (this.equip.hands?.grid?.find(item)) { this.equip.hands.grid.remove(item); return true; }
+    for (const k of Object.keys(this.equip)) if (this.equip[k] === item) { this.equip[k] = null; return true; }
+    return false;
+  }
+
+  // Remove an item instance entirely (consumed, broken, dropped)
+  destroy(item) {
+    this.detach(item);
+    const q = this.quick.indexOf(item.uid);
+    if (q >= 0) this.quick[q] = null;
+    this.changed();
+  }
+
+  // Consume n units of an id (oldest / most worn first). Returns false if not enough.
   remove(id, n = 1) {
     if (this.count(id) < n) return false;
-    this.counts[id] -= n;
-    if (this.ages[id]) this.ages[id].splice(0, n); // oldest first
-    if (this.counts[id] <= 0) {
-      delete this.counts[id];
-      delete this.ages[id];
-      delete this.dur[id];
-      const i = this.hotbar.indexOf(id);
-      if (i >= 0) this.hotbar[i] = null;
+    const list = [...this.all()].filter((it) => it.id === id)
+      .sort((a, b) => (a.born ?? 0) - (b.born ?? 0) || (a.cond ?? 1) - (b.cond ?? 1));
+    for (const it of list) {
+      const take = Math.min(it.qty, n);
+      it.qty -= take;
+      n -= take;
+      if (it.qty <= 0) this.destroy(it);
+      if (n <= 0) break;
     }
-    this.onChange?.();
+    this.changed();
     return true;
   }
 
-  // Wear a tool; returns true if one broke.
-  wear(id, amount = 1) {
-    if (!ITEMS[id]?.durability || !this.count(id)) return false;
-    this.dur[id] -= amount;
-    if (this.dur[id] > 0) return false;
-    this.remove(id, 1);
-    if (this.count(id)) this.dur[id] = ITEMS[id].durability;
-    return true;
+  // Use up one unit of a specific instance
+  consume(item) {
+    item.qty -= 1;
+    if (item.qty <= 0) this.destroy(item);
+    else this.changed();
   }
 
-  durabilityFraction(id) {
-    const d = ITEMS[id]?.durability;
-    return d && this.count(id) ? Math.max(0, this.dur[id] / d) : null;
+  // Move the hands item back into storage. Returns false if there is no room.
+  holster() {
+    const it = this.equip.hands;
+    if (!it) return true;
+    this.equip.hands = null;
+    if (this.store(it, { merge: false, allowHands: false })) return true;
+    this.equip.hands = it;
+    return false;
   }
 
-  // 0..1 freshness of the oldest unit
-  freshness(id) {
-    const def = ITEMS[id];
-    const list = this.ages[id];
-    if (!def.spoil || !list?.length) return null;
-    return Math.max(0, 1 - (this.now - list[0]) / def.spoil);
+  // Take an item into the hands (from storage or the ground). Whatever was held
+  // is put away. Returns an error string or null.
+  takeInHands(item) {
+    if (this.equip.hands === item) return null;
+    const prev = this.equip.hands;
+    const c = this.containers.find((k) => k.find(item));
+    const from = c ? { c, ...c.find(item) } : Object.keys(this.equip).find((k) => this.equip[k] === item);
+    this.detach(item);
+    this.equip.hands = item;
+    if (prev && !this.store(prev, { merge: false, allowHands: false })) {
+      // No room for what we were holding: undo
+      this.equip.hands = prev;
+      if (from?.c) from.c.place(item, from.x, from.y, from.rot);
+      else if (from) this.equip[from] = item;
+      this.changed();
+      return `No room to put away the ${ITEMS[prev.id].name}.`;
+    }
+    this.autoQuick(item);
+    this.changed();
+    return null;
   }
 
-  // Convert spoiled food. Returns a list of messages.
+  // Spoil food; returns messages
   tick(now) {
     this.now = now;
     const msgs = [];
-    for (const id of Object.keys(this.ages)) {
-      const def = ITEMS[id];
-      const list = this.ages[id];
-      let n = 0;
-      while (list.length && now - list[0] >= def.spoil) { list.shift(); n++; }
-      if (!n) continue;
-      this.counts[id] -= n;
-      if (this.counts[id] <= 0) {
-        delete this.counts[id]; delete this.ages[id];
-        const i = this.hotbar.indexOf(id);
-        if (i >= 0) this.hotbar[i] = null;
-      }
-      if (def.spoilsTo) { this.add(def.spoilsTo, n); msgs.push(`${n} ${def.name} spoiled`); }
-      else msgs.push(`${n} ${def.name} rotted away`);
-      this.onChange?.();
+    for (const it of [...this.all()]) {
+      const name = ITEMS[it.id].name;
+      const r = spoil(it, now);
+      if (!r) continue;
+      if (r === 'rotted') this.destroy(it);
+      msgs.push(r === 'rotted' ? `${name} rotted away` : `${name} has spoiled`);
+      this.changed();
     }
     return msgs;
   }
 
-  get weight() {
-    let w = 0;
-    for (const [id, n] of Object.entries(this.counts)) w += (ITEMS[id].weight || 0) * n;
-    return w;
+  // Move an item (from the inventory or the ground) to a grid position or an
+  // equipment slot ('hands' | 'back' | 'body'). Returns an error string or null.
+  move(item, target, x = 0, y = 0, rot = false) {
+    const def = ITEMS[item.id];
+    if (target instanceof Container) {
+      if (target === item.grid) return "You can't put that inside itself.";
+      if (item.grid?.slots.length) return `Empty the ${def.name} first.`;
+      if (!target.fits(item, x, y, rot)) {
+        // Dropped onto a matching stack: merge as much as fits
+        const [w, h] = itemSize(item, rot);
+        const hits = target.slots.filter((p) => p.item !== item && overlaps(x, y, w, h, p.x, p.y, ...itemSize(p.item, p.rot)));
+        const o = hits.length === 1 ? hits[0].item : null;
+        if (o && o.id === item.id && def.stack > 1) {
+          const n = Math.min(def.stack - o.qty, item.qty);
+          if (n <= 0) return 'That stack is full.';
+          o.qty += n;
+          item.qty -= n;
+          if (def.spoil) o.born = Math.min(o.born, item.born);
+          if (item.qty <= 0) this.destroy(item);
+          this.changed();
+          return null;
+        }
+        return 'It does not fit there.';
+      }
+      this.detach(item);
+      target.place(item, x, y, rot);
+      this.changed();
+      return null;
+    }
+    if (this.equip[target] === item) return null;
+    if (target === 'hands') return this.takeInHands(item);
+    if (def.slot !== target) return `The ${def.name} can't be worn there.`;
+    if (this.equip[target]) return `Take off the ${ITEMS[this.equip[target].id].name} first.`;
+    this.detach(item);
+    this.equip[target] = item;
+    this.changed();
+    return null;
   }
 
-  get waterCapacity() { return this.count('waterskin') * WATERSKIN_CAPACITY; }
-  get waterCarried() { return this.count('water_dirty') + this.count('water_clean'); }
+  // Split a stack in two. Returns an error string or null.
+  split(item) {
+    if (item.qty < 2) return null;
+    const n = Math.floor(item.qty / 2);
+    const part = createItem(item.id, n, this.now);
+    if (item.born != null) part.born = item.born;
+    item.qty -= n;
+    if (this.store(part, { merge: false, allowHands: false })) return null;
+    item.qty += n;
+    return 'No room to split the stack.';
+  }
+
+  setQuick(i, item) {
+    const j = this.quick.indexOf(item.uid);
+    if (j >= 0) this.quick[j] = this.quick[i];
+    this.quick[i] = item.uid;
+    this.changed();
+  }
 
   canCraft(r) { return Object.entries(r.cost).every(([id, n]) => this.count(id) >= n); }
 
-  craft(r) {
-    if (!this.canCraft(r)) return false;
-    for (const [id, n] of Object.entries(r.cost)) this.remove(id, n);
-    this.add(r.out, r.count);
-    return true;
-  }
-
-  get selectedItem() { return this.hotbar[this.selected]; }
-
-  clear(silent = false) {
-    this.counts = {};
-    this.ages = {};
-    this.dur = {};
-    this.hotbar.fill(null);
-    if (!silent) this.onChange?.();
+  // Everything is dropped (death)
+  takeAll() {
+    const items = [];
+    for (const c of [this.pockets]) { for (const p of c.slots) items.push(p.item); c.slots = []; }
+    for (const k of Object.keys(this.equip)) { if (this.equip[k]) items.push(this.equip[k]); this.equip[k] = null; }
+    this.quick.fill(null);
+    this.changed();
+    return items;
   }
 }

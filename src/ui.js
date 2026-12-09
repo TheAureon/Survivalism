@@ -1,7 +1,23 @@
-// DOM-based HUD, inventory/crafting panel and menus.
-import { ITEMS, RECIPES, HOTBAR_SIZE, CARRY_LIMIT } from './items.js';
+// DOM-based HUD, spatial inventory (drag & drop grids), crafting and menus.
+import { ITEMS, RECIPES, QUICK_SLOTS, CARRY_LIMIT, itemSize, itemWeight, freshness } from './items.js';
 
 const $ = (id) => document.getElementById(id);
+const CELL = 44;
+const SLOT_NAMES = { hands: 'Hands', back: 'Back', body: 'Body' };
+
+const freshColor = (f) => (f > 0.5 ? '#7c4' : f > 0.2 ? '#db4' : '#d54');
+const condColor = (c) => (c < 0.25 ? '#e06040' : '#9ad06a');
+
+// Small overlays drawn on an item tile: stack size, condition, freshness, water
+function badges(it, now) {
+  let h = '';
+  if (it.qty > 1) h += `<span class="q">${it.qty}</span>`;
+  if (it.cond != null) h += `<div class="dur"><div style="width:${it.cond * 100}%;background:${condColor(it.cond)}"></div></div>`;
+  const f = freshness(it, now);
+  if (f !== null) h += `<div class="fresh" style="background:${freshColor(f)}"></div>`;
+  if (ITEMS[it.id].capacity) h += `<span class="q">${'💧'.repeat(it.water) || 'empty'}${it.water && !it.boiled ? '?' : ''}</span>`;
+  return h;
+}
 
 export class UI {
   constructor(inventory) {
@@ -16,92 +32,301 @@ export class UI {
     this.damageEl = $('damage');
     this.underwaterEl = $('underwater');
     this.damageFlash = 0;
-    this.onCraft = null;
+    // Hooks set by the game
+    this.onCraft = null;    // (recipe)
+    this.onUse = null;      // (item)
+    this.onDrop = null;     // (item)
+    this.onTake = null;     // (groundEntry, target?) -> error | null
+    this.nearby = () => []; // ground entries within reach
+    this.available = (id) => inventory.count(id);
+    this.crafting = null;   // { r, t, total } while crafting
 
-    // Compass strip: repeat headings so it can scroll seamlessly
     const labels = ['N', '·', 'NE', '·', 'E', '·', 'SE', '·', 'S', '·', 'SW', '·', 'W', '·', 'NW', '·'];
     const strip = $('compass-strip');
     strip.innerHTML = [...labels, ...labels, ...labels].map((l) => `<span>${l}</span>`).join('');
     this.compassStrip = strip;
 
     this.hotbarEl = $('hotbar');
-    for (let i = 0; i < HOTBAR_SIZE; i++) {
+    for (let i = 0; i < QUICK_SLOTS; i++) {
       const d = document.createElement('div');
       d.className = 'slot';
       this.hotbarEl.appendChild(d);
     }
+    this.selected = null; // { item, g? }
+    this.hover = null;
+    this.drag = null;
+    this.ghost = $('drag-ghost');
+    this.setupDrag();
     inventory.onChange = () => this.refresh();
     this.refresh();
   }
 
+  // ---------- HUD quick slots ----------
   refresh() {
     const inv = this.inv;
     [...this.hotbarEl.children].forEach((el, i) => {
-      const id = inv.hotbar[i];
-      el.className = 'slot' + (i === inv.selected ? ' sel' : '');
-      let extra = '';
-      const dur = id ? inv.durabilityFraction(id) : null;
-      if (dur !== null) extra += `<div class="dur"><div style="width:${dur * 100}%;background:${dur < 0.25 ? '#e06040' : '#9ad06a'}"></div></div>`;
-      const fresh = id ? inv.freshness(id) : null;
-      if (fresh !== null) extra += `<div class="fresh" style="background:${fresh > 0.5 ? '#7c4' : fresh > 0.2 ? '#db4' : '#d54'}"></div>`;
-      el.innerHTML = `<span class="n">${i + 1}</span>` + (id ? `${ITEMS[id].icon}<span class="c">${inv.count(id) > 1 ? inv.count(id) : ''}</span>${extra}` : '');
-      el.title = id ? ITEMS[id].name : '';
+      const it = inv.findByUid(inv.quick[i]);
+      el.className = 'slot' + (it && it === inv.hands ? ' sel' : '');
+      el.innerHTML = `<span class="n">${i + 1}</span>` + (it ? `${ITEMS[it.id].icon}${badges(it, inv.now)}` : '');
+      el.title = it ? ITEMS[it.id].name : '';
     });
-    if (!$('inventory').classList.contains('hidden')) this.renderInventory();
+    const h = inv.hands;
+    $('hands-label').textContent = h ? `In hands: ${ITEMS[h.id].name}${h.qty > 1 ? ` ×${h.qty}` : ''}` : '';
+    if (this.inventoryOpen && !this.drag) this.renderInventory();
+  }
+
+  // ---------- inventory panel ----------
+  tile(it, w, h, attrs = '') {
+    const big = Math.min(w, h);
+    return `<div class="item${this.selected?.item === it ? ' sel' : ''}" ${attrs} style="width:${w * CELL - 2}px;height:${h * CELL - 2}px;font-size:${big > 1 ? 34 : 24}px">
+      ${ITEMS[it.id].icon}${badges(it, this.inv.now)}</div>`;
   }
 
   renderInventory() {
     const inv = this.inv;
-    const items = Object.keys(inv.counts);
+    this.items = [];            // index -> { item, g? }
+    const ref = (item, g) => { this.items.push({ item, g }); return this.items.length - 1; };
+
     const w = inv.weight;
     const wEl = $('weight');
-    wEl.textContent = `${w.toFixed(1)} / ${CARRY_LIMIT} kg` + (inv.waterCapacity ? ` · water ${inv.waterCarried}/${inv.waterCapacity}` : '');
+    wEl.textContent = `${w.toFixed(1)} / ${CARRY_LIMIT} kg`;
     wEl.classList.toggle('over', w > CARRY_LIMIT);
-    $('inv-items').innerHTML = items.length
-      ? items.map((id) => {
-        const it = ITEMS[id];
-        const meta = [];
-        const f = inv.freshness(id);
-        if (f !== null) meta.push(f > 0.5 ? 'fresh' : f > 0.2 ? 'going off' : 'nearly spoiled');
-        const d = inv.durabilityFraction(id);
-        if (d !== null) meta.push(`${Math.round(d * 100)}% condition`);
-        meta.push(`${(it.weight * inv.count(id)).toFixed(1)} kg`);
-        const usable = it.food || it.water || it.treats || id === 'bedroll';
-        return `<div class="inv${it.held ? ' held' : ''}" data-id="${id}" title="${it.desc}">
-          <div class="i">${it.icon}</div>${it.name}<br><b>${inv.count(id)}</b>
-          <div class="meta">${meta.join(' · ')}</div>
-          <div class="acts">${usable ? `<button data-use="${id}">${id === 'bedroll' ? 'Sleep' : it.treats ? 'Apply' : it.water && !it.food ? 'Drink' : 'Eat'}</button>` : ''}<button class="drop" data-drop="${id}">Drop</button></div></div>`;
-      }).join('')
-      : '<div style="color:#888;grid-column:1/-1">Empty. Gather resources from the world.</div>';
-    for (const el of $('inv-items').querySelectorAll('.inv.held')) {
-      el.onclick = (e) => {
-        if (e.target.tagName === 'BUTTON') return;
-        const id = el.dataset.id;
-        const old = inv.hotbar.indexOf(id);
-        if (old >= 0) inv.hotbar[old] = inv.hotbar[inv.selected];
-        inv.hotbar[inv.selected] = id;
-        inv.onChange?.();
-      };
-    }
-    for (const b of $('inv-items').querySelectorAll('button[data-use]')) b.onclick = () => this.onUse?.(b.dataset.use);
-    for (const b of $('inv-items').querySelectorAll('button[data-drop]')) b.onclick = () => this.onDrop?.(b.dataset.drop);
+
+    // Equipment slots
+    $('equip').innerHTML = Object.keys(SLOT_NAMES).map((k) => {
+      const it = inv.equip[k];
+      return `<div class="eslot" data-slot="${k}"><span class="lbl">${SLOT_NAMES[k]}</span>
+        ${it ? this.tile(it, 2, 2, `data-ref="${ref(it)}"`) : ''}</div>`;
+    }).join('');
+
+    // Quick slots
+    $('quick').innerHTML = inv.quick.map((uid, i) => {
+      const it = inv.findByUid(uid);
+      return `<div class="qslot" data-q="${i}"><span class="n">${i + 1}</span>${it ? `<span data-ref="${ref(it)}" class="qi">${ITEMS[it.id].icon}</span>` : ''}</div>`;
+    }).join('');
+
+    // Storage grids
+    this.grids = inv.containers;
+    $('grids').innerHTML = this.grids.map((c, ci) => {
+      const owner = c === inv.pockets ? 'Pockets' : c === inv.equip.body?.grid ? `${c.name} — pockets` : `${c.name}`;
+      const slots = c.slots.map((p) => {
+        const [sw, sh] = itemSize(p.item, p.rot);
+        return `<div class="pos" style="left:${p.x * CELL}px;top:${p.y * CELL}px">${this.tile(p.item, sw, sh, `data-ref="${ref(p.item)}"`)}</div>`;
+      }).join('');
+      return `<div class="gwrap"><h3>${owner} <span class="dim">${c.w}×${c.h} · ${c.weight.toFixed(1)} kg</span></h3>
+        <div class="grid" data-c="${ci}" style="width:${c.w * CELL}px;height:${c.h * CELL}px">${slots}</div></div>`;
+    }).join('') + (inv.equip.back ? '' : '<p class="dim">No backpack — craft a woven pack or hide backpack to carry more.</p>');
+
+    // Ground nearby
+    const near = this.nearby();
+    $('nearby').innerHTML = near.length
+      ? near.map((g) => `<div class="near" data-ref="${ref(g.item, g)}"><span class="i">${ITEMS[g.item.id].icon}</span>${ITEMS[g.item.id].name}${g.item.qty > 1 ? ` ×${g.item.qty}` : ''}
+          <span class="dim">${itemWeight(g.item).toFixed(1)} kg</span></div>`).join('')
+      : '<div class="dim">Nothing on the ground here. Drag items out of the panel to drop them.</div>';
+
+    // Crafting
+    const cr = this.crafting;
     $('recipes').innerHTML = RECIPES.map((r, i) => {
       const it = ITEMS[r.out];
+      const ok = Object.entries(r.cost).every(([id, n]) => this.available(id) >= n);
       const cost = Object.entries(r.cost).map(([id, n]) =>
-        `<span class="${inv.count(id) < n ? 'miss' : ''}">${ITEMS[id].icon} ${n} ${ITEMS[id].name}</span>`).join(' · ');
-      return `<div class="recipe"><div class="i">${it.icon}</div>
-        <div class="info"><b>${it.name}</b>${inv.count(r.out) ? ` <span style="color:#888">(have ${inv.count(r.out)})</span>` : ''}
-        <div class="cost">${cost}</div><div class="desc">${it.desc}</div></div>
-        <button data-r="${i}" ${inv.canCraft(r) ? '' : 'disabled'}>Craft</button></div>`;
+        `<span class="${this.available(id) < n ? 'miss' : ''}">${ITEMS[id].icon} ${n}</span>`).join(' ');
+      const busy = cr && cr.r === r;
+      return `<div class="recipe" title="${it.desc}"><div class="i">${it.icon}</div>
+        <div class="info"><b>${it.name}</b> <span class="dim">${it.size.join('×')} · ${it.weight} kg · ${r.time}s</span><div class="cost">${cost}</div>
+        ${busy ? `<div class="cbar"><div style="width:${(cr.t / cr.total) * 100}%"></div></div>` : ''}</div>
+        <button data-r="${i}" ${ok && !cr ? '' : 'disabled'}>${busy ? '…' : 'Craft'}</button></div>`;
     }).join('');
-    for (const b of $('recipes').querySelectorAll('button')) {
-      b.onclick = () => this.onCraft?.(RECIPES[+b.dataset.r]);
+    for (const b of $('recipes').querySelectorAll('button')) b.onclick = () => this.onCraft?.(RECIPES[+b.dataset.r]);
+
+    if (this.selected && !this.stillThere(this.selected)) this.selected = null;
+    this.renderDetails();
+  }
+
+  stillThere(sel) {
+    if (sel.g) return this.nearby().includes(sel.g);
+    return [...this.inv.all()].includes(sel.item);
+  }
+
+  renderDetails() {
+    const el = $('details');
+    const sel = this.selected;
+    if (!sel) { el.innerHTML = '<div class="dim">Click an item for details. Drag to move, <b>R</b> rotates while dragging, drop outside the panel to put it on the ground. Hover an item and press <b>1–8</b> to bind a quick slot.</div>'; return; }
+    const { item: it, g } = sel;
+    const def = ITEMS[it.id];
+    const inv = this.inv;
+    const meta = [`${def.size.join('×')}`, `${itemWeight(it).toFixed(2)} kg`];
+    if (it.qty > 1) meta.push(`${it.qty}/${def.stack}`);
+    if (it.cond != null) meta.push(`${Math.round(it.cond * 100)}% condition`);
+    const f = freshness(it, inv.now);
+    if (f !== null) meta.push(f > 0.5 ? 'fresh' : f > 0.2 ? 'going off' : 'nearly spoiled');
+    if (def.capacity) meta.push(`${it.water}/${def.capacity} water${it.water ? (it.boiled ? ', boiled' : ', untreated') : ''}`);
+    if (it.grid) meta.push(`${it.grid.w}×${it.grid.h} storage${it.grid.slots.length ? `, ${it.grid.slots.length} items inside` : ''}`);
+    const acts = [];
+    if (g) {
+      acts.push(['take', 'Pick up'], ['hold', 'Hold']);
+    } else {
+      const use = def.food ? 'Eat' : def.treats ? 'Apply' : it.id === 'bedroll' ? 'Sleep' : def.capacity && it.water ? 'Drink' : null;
+      if (use) acts.push(['use', use]);
+      if (inv.hands === it) acts.push(['holster', 'Put away']); else acts.push(['hold', 'Hold']);
+      if (def.slot && inv.equip[def.slot] !== it) acts.push(['wear', 'Wear']);
+      if (def.slot && inv.equip[def.slot] === it) acts.push(['unwear', 'Take off']);
+      if (it.qty > 1) acts.push(['split', 'Split']);
+      acts.push(['drop', 'Drop']);
     }
+    el.innerHTML = `<div class="dh"><span class="i">${def.icon}</span><div><b>${def.name}</b><div class="dim">${meta.join(' · ')}</div></div></div>
+      <div class="desc">${def.desc}</div>
+      <div class="acts">${acts.map(([a, l]) => `<button data-a="${a}" class="${a === 'drop' ? 'drop' : ''}">${l}</button>`).join('')}</div>`;
+    for (const b of el.querySelectorAll('button')) b.onclick = () => this.action(b.dataset.a, sel);
+  }
+
+  action(a, { item, g }) {
+    const inv = this.inv;
+    let err = null;
+    if (a === 'take') err = this.onTake?.(g);
+    else if (a === 'hold') err = g ? this.onTake?.(g, 'hands') : inv.takeInHands(item);
+    else if (a === 'use') this.onUse?.(item);
+    else if (a === 'holster') err = inv.holster() ? null : 'No room to put it away.';
+    else if (a === 'wear') err = inv.move(item, ITEMS[item.id].slot);
+    else if (a === 'unwear') {
+      const slot = ITEMS[item.id].slot;
+      inv.equip[slot] = null;
+      if (!inv.store(item, { merge: false })) { inv.equip[slot] = item; err = `Nowhere to put the ${ITEMS[item.id].name}. Drop it instead.`; }
+      inv.changed();
+    } else if (a === 'split') err = inv.split(item);
+    else if (a === 'drop') { this.onDrop?.(item); this.selected = null; }
+    if (err) this.log(err);
+    this.refresh();
+  }
+
+  // ---------- drag & drop ----------
+  refAt(el) {
+    const r = el?.closest?.('[data-ref]');
+    return r ? this.items[+r.dataset.ref] : null;
+  }
+
+  setupDrag() {
+    const panel = $('inventory');
+    panel.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const ref = this.refAt(e.target);
+      if (!ref) return;
+      e.preventDefault();
+      this.drag = { ...ref, sx: e.clientX, sy: e.clientY, active: false, rot: this.rotOf(ref.item) };
+    });
+    panel.addEventListener('pointerover', (e) => { this.hover = this.refAt(e.target); });
+    panel.addEventListener('dblclick', (e) => {
+      const ref = this.refAt(e.target);
+      if (!ref) return;
+      if (ref.g) this.action('take', ref);
+      else if (ITEMS[ref.item.id].slot && this.inv.equip[ITEMS[ref.item.id].slot] !== ref.item) this.action('wear', ref);
+      else this.action(this.inv.hands === ref.item ? 'holster' : 'hold', ref);
+    });
+    window.addEventListener('pointermove', (e) => {
+      const d = this.drag;
+      if (!d) return;
+      if (!d.active && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 5) {
+        d.active = true;
+        this.ghost.classList.remove('hidden');
+        this.drawGhost();
+      }
+      if (d.active) this.moveGhost(e.clientX, e.clientY);
+    });
+    window.addEventListener('pointerup', (e) => {
+      const d = this.drag;
+      if (!d) return;
+      this.drag = null;
+      this.ghost.classList.add('hidden');
+      if (!d.active) { this.selected = { item: d.item, g: d.g }; this.renderInventory(); return; }
+      this.dropAt(d, e.clientX, e.clientY);
+    });
+    window.addEventListener('keydown', (e) => {
+      if (!this.inventoryOpen) return;
+      if (e.code === 'KeyR' && this.drag?.active) {
+        this.drag.rot = !this.drag.rot;
+        this.drawGhost();
+        this.moveGhost(this.drag.x, this.drag.y);
+      }
+      const m = /^Digit([1-8])$/.exec(e.code);
+      if (m && this.hover && !this.hover.g) { this.inv.setQuick(+m[1] - 1, this.hover.item); }
+    });
+  }
+
+  rotOf(item) {
+    for (const c of this.inv.containers) { const p = c.find(item); if (p) return p.rot; }
+    return false;
+  }
+
+  drawGhost() {
+    const d = this.drag;
+    const [w, h] = itemSize(d.item, d.rot);
+    d.w = w; d.h = h;
+    this.ghost.style.width = `${w * CELL}px`;
+    this.ghost.style.height = `${h * CELL}px`;
+    this.ghost.innerHTML = `<span style="font-size:${Math.min(w, h) > 1 ? 34 : 24}px">${ITEMS[d.item.id].icon}</span>`;
+  }
+
+  // Where the ghost would land: { grid, c, x, y } | { slot } | { quick } | { ground } | null
+  targetAt(mx, my, d = this.drag) {
+    this.ghost.style.display = 'none';
+    const el = document.elementFromPoint(mx, my);
+    this.ghost.style.display = '';
+    if (!el) return { ground: true };
+    const q = el.closest('.qslot');
+    if (q) return { quick: +q.dataset.q };
+    const s = el.closest('.eslot');
+    if (s) return { slot: s.dataset.slot };
+    if (el.closest('#nearby-wrap') || !el.closest('#inventory')) return { ground: true };
+    const gEl = [...document.querySelectorAll('#grids .grid')].find((g) => {
+      const r = g.getBoundingClientRect();
+      return mx >= r.left - CELL / 2 && mx <= r.right + CELL / 2 && my >= r.top - CELL / 2 && my <= r.bottom + CELL / 2;
+    });
+    if (gEl) {
+      const r = gEl.getBoundingClientRect();
+      const c = this.grids[+gEl.dataset.c];
+      const x = Math.max(0, Math.min(c.w - d.w, Math.round((mx - r.left) / CELL - d.w / 2)));
+      const y = Math.max(0, Math.min(c.h - d.h, Math.round((my - r.top) / CELL - d.h / 2)));
+      return { grid: gEl, c, x, y, r };
+    }
+    return null;
+  }
+
+  moveGhost(mx, my) {
+    const d = this.drag;
+    d.x = mx; d.y = my;
+    const t = this.targetAt(mx, my);
+    let ok = !!t, left = mx - (d.w * CELL) / 2, top = my - (d.h * CELL) / 2;
+    if (t?.c) {
+      left = t.r.left + t.x * CELL;
+      top = t.r.top + t.y * CELL;
+      ok = t.c.fits(d.item, t.x, t.y, d.rot) || t.c.slots.some((p) => p.item.id === d.item.id && p.item !== d.item && ITEMS[p.item.id].stack > 1);
+      if (t.c === d.item.grid) ok = false;
+    } else if (t?.slot) ok = t.slot === 'hands' || ITEMS[d.item.id].slot === t.slot;
+    else if (t?.quick != null) ok = !d.g;
+    else if (t?.ground) ok = !d.g;
+    this.ghost.style.left = `${left}px`;
+    this.ghost.style.top = `${top}px`;
+    this.ghost.className = ok ? 'ok' : 'bad';
+    this.ghost.dataset.where = t?.ground && !d.g ? 'drop' : '';
+  }
+
+  dropAt(d, mx, my) {
+    const t = this.targetAt(mx, my, d);
+    const inv = this.inv;
+    let err = null;
+    if (!t) return this.refresh();
+    if (t.ground) { if (!d.g) this.onDrop?.(d.item); }
+    else if (t.quick != null) { if (!d.g) inv.setQuick(t.quick, d.item); }
+    else if (d.g) err = this.onTake?.(d.g, t.slot ?? t.c, t.x, t.y, d.rot);
+    else err = inv.move(d.item, t.slot ?? t.c, t.x, t.y, d.rot);
+    if (err) this.log(err);
+    this.refresh();
   }
 
   toggleInventory(show) {
     $('inventory').classList.toggle('hidden', !show);
     if (show) this.renderInventory();
+    else { this.drag = null; this.ghost.classList.add('hidden'); }
   }
 
   get inventoryOpen() { return !$('inventory').classList.contains('hidden'); }
@@ -141,12 +366,17 @@ export class UI {
       const html = stats.conditions.map((c) => `<div class="${c.bad ? 'bad' : ''}">${c.icon} ${c.label}</div>`).join('');
       if (html !== this._condHtml) { $('conditions').innerHTML = html; this._condHtml = html; }
     }
+    // Keep the open panel current (nearby items, crafting progress, spoilage)
+    this._panelT = (this._panelT || 0) - dt;
+    if (this.inventoryOpen && !this.drag && this._panelT <= 0) {
+      this._panelT = this.crafting ? 0.2 : 1;
+      this.renderInventory();
+    }
     $('clock-time').textContent = env.clockString();
     $('clock-day').textContent = `Day ${env.day}`;
-    // Compass: heading in degrees, 0 = north (-Z)
     let deg = ((-yaw * 180) / Math.PI) % 360;
     if (deg < 0) deg += 360;
-    const px = (deg / 360) * 16 * 30; // 16 labels x 30px
+    const px = (deg / 360) * 16 * 30;
     this.compassStrip.style.transform = `translateX(${180 - 15 - px - 16 * 30}px)`;
 
     this.damageFlash = Math.max(0, this.damageFlash - dt * 1.5);
@@ -162,3 +392,4 @@ export class UI {
 
   showHud(v) { $('hud').classList.toggle('hidden', !v); }
 }
+

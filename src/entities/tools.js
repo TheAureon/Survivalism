@@ -72,8 +72,7 @@ export function createItemMesh(type) {
       g.add(top, flame, light);
       break;
     }
-    case 'water_dirty':
-    case 'water_clean': {
+    case 'waterskin': {
       const pouch = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), leatherMat);
       pouch.scale.set(1, 1.3, 0.7);
       pouch.position.y = 0.08;
@@ -138,6 +137,40 @@ export function createItemMesh(type) {
         l.position.y = 0.05 + i * 0.03;
         g.add(l);
       }
+      break;
+    }
+    case 'wood': {
+      for (let i = 0; i < 2; i++) {
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.8, 6), wood);
+        b.position.set((i - 0.5) * 0.06, 0.15, 0);
+        b.rotation.z = (i - 0.5) * 0.15;
+        b.castShadow = true;
+        g.add(b);
+      }
+      break;
+    }
+    case 'stone': {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.07, 0), stone);
+      m.position.y = 0.05;
+      m.castShadow = true;
+      g.add(m);
+      break;
+    }
+    case 'fiber': {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 6), new THREE.MeshStandardMaterial({ color: 0x6f8a3a, roughness: 0.9 }));
+      m.position.y = 0.08;
+      g.add(m);
+      break;
+    }
+    case 'hide':
+    case 'fur_coat':
+    case 'woven_pack':
+    case 'hide_pack': {
+      const color = { hide: 0x7a5534, fur_coat: 0x8a6a4a, woven_pack: 0x9a8a50, hide_pack: 0x5a4630 }[type];
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 0.2), new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+      m.position.set(0, 0.05, 0.08);
+      m.castShadow = true;
+      g.add(m);
       break;
     }
     default:

@@ -28,24 +28,31 @@
       <div class="stat" data-stat="stamina"><span class="ico">⚡</span><div class="bar"><div class="cap"></div><div></div></div></div>
       <div class="stat" data-stat="warmth"><span class="ico">🌡</span><div class="bar"><div></div></div><span class="val" id="body-temp"></span></div>
     </div>
+    <div id="hands-label"></div>
     <div id="hotbar"></div>
     <div id="log"></div>
     <div id="mode-hint">V: switch view</div>
   </div>
 
   <div id="inventory" class="panel hidden">
-    <h2>Inventory &amp; Crafting <span class="hint">Tab to close</span></h2>
-    <div class="cols">
-      <div>
-        <h3>Backpack <span id="weight"></span></h3>
-        <div id="inv-items"></div>
+    <h2>Inventory <span id="weight"></span><span class="hint">Tab to close</span></h2>
+    <div class="inv-cols">
+      <div class="inv-left">
+        <h3>Equipment</h3>
+        <div id="equip"></div>
+        <h3>Quick slots</h3>
+        <div id="quick"></div>
+        <div id="details"></div>
       </div>
-      <div>
-        <h3>Crafting</h3>
+      <div class="inv-mid"><div id="grids"></div></div>
+      <div class="inv-right">
+        <div id="nearby-wrap"><h3>On the ground</h3><div id="nearby"></div></div>
+        <h3>Crafting <span class="dim">uses items carried and on the ground nearby</span></h3>
         <div id="recipes"></div>
       </div>
     </div>
   </div>
+  <div id="drag-ghost" class="hidden"></div>
 
   <div id="menu" class="overlay">
     <div class="card">
@@ -57,13 +64,15 @@
         <div><b>WASD</b> move</div><div><b>Shift</b> sprint</div>
         <div><b>Space</b> jump / swim up</div><div><b>Mouse</b> look</div>
         <div><b>Left click</b> attack / gather / use</div><div><b>E</b> interact (drink, pick, loot, cook)</div>
-        <div><b>1-8 / Wheel</b> select item</div><div><b>Tab</b> inventory &amp; crafting</div>
+        <div><b>1-8 / Wheel</b> quick slots</div><div><b>Tab</b> inventory &amp; crafting</div>
+        <div><b>G</b> drop held item</div><div><b>H</b> put held item away</div>
         <div><b>V</b> first / third person</div><div><b>Z</b> sleep / wake</div>
         <div><b>M</b> mute · <b>Esc</b> pause</div>
       </div>
       <p class="tips">You can't fell trees with bare hands: gather fallen sticks and loose stones, cut fibre from bushes, then craft an axe.
         Untreated lake water can make you sick — boil it. Cook meat or get food poisoning. Stay dry and warm: rain and swimming soak you,
-        and wet clothes at night mean hypothermia. Fires need wood to keep burning. Rest when tired.</p>
+        and wet clothes at night mean hypothermia. Fires need wood to keep burning. Rest when tired.
+        You only carry what fits in your pockets and hands — craft a pack to carry more.</p>
     </div>
   </div>
 
