@@ -105,6 +105,8 @@ class Game {
     buildIcons();
     this.ui = new UI(this.inv);
     this.setupStory();
+    // You wash up still wearing your straw hat
+    this.inv.equip.head = createItem('straw_hat');
     this.sound = new Sound();
     const uiChange = this.inv.onChange;
     this.inv.onChange = () => { uiChange(); this.updateHeld(); this.updateOutfit(); };
@@ -166,6 +168,7 @@ class Game {
 
     this.setupMenus();
     this.updateHeld();
+    this.updateOutfit();
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
   }
@@ -404,6 +407,7 @@ class Game {
   }
 
   updateOutfit() {
+    this.player.character.setHeadwear(this.inv.equip.head?.id || null);
     const has = this.inv.equip.body?.id === 'fur_coat';
     if (has !== this.hasCoat) {
       this.hasCoat = has;
@@ -1592,9 +1596,9 @@ class Game {
       wind: this.weather.wind * (canopy ? 0.5 : 1),
       sheltered: !!shelter,
       rain: this.weather.rain,
-      rainExposure: canopy ? 0.35 : 1,
+      rainExposure: (canopy ? 0.35 : 1) * (1 - (ITEMS[this.inv.equip.head?.id]?.rainCover || 0)),
       sun: this.env.daylight * this.weather.cur.sun,
-      insulation: 8 + (this.hasCoat ? ITEMS.fur_coat.warmth : 0) + (this.sleeping && this.inv.count('bedroll') ? 6 : 0) + (shelter ? 3 : 0),
+      insulation: 8 + (this.hasCoat ? ITEMS.fur_coat.warmth : 0) + (ITEMS[this.inv.equip.head?.id]?.warmth || 0) + (this.sleeping && this.inv.count('bedroll') ? 6 : 0) + (shelter ? 3 : 0),
       fireHeat: this.fireHeat() + (holdingTorch ? 3 : 0),
       carry: this.inv.weight,
       carryLimit: CARRY_LIMIT,

@@ -5,7 +5,7 @@ import { ICONS, ICONS_SQ } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const CELL = 44;
-const SLOT_NAMES = { hands: 'Hands', back: 'Back', body: 'Body' };
+const SLOT_NAMES = { head: 'Head', hands: 'Hands', back: 'Back', body: 'Body' };
 
 // An item picture that fits its box
 const icon = (id, cls = 'fit') => `<img class="${cls}" src="${ICONS_SQ[id]}" draggable="false" alt="">`;

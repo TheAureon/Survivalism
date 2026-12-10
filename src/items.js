@@ -35,6 +35,8 @@ export const ITEMS = {
   bedroll: { name: 'Bedroll', size: [3, 2], stack: 1, weight: 2.5, desc: 'Sleep anywhere in relative comfort (must be carried).' },
   woven_pack: { name: 'Woven Pack', size: [3, 3], stack: 1, weight: 1, slot: 'back', grid: [5, 4], desc: 'A basket pack of woven fibre. 5×4 storage when worn on your back.' },
   hide_pack: { name: 'Hide Backpack', size: [3, 4], stack: 1, weight: 2.5, slot: 'back', grid: [6, 6], desc: 'A sturdy hide backpack. 6×6 storage when worn on your back.' },
+  straw_hat: { name: 'Straw Hat', size: [2, 2], stack: 1, weight: 0.15, slot: 'head', warmth: 0.5, rainCover: 0.12, desc: 'A wide-brimmed hat of woven grass. Shades your eyes and sheds a little rain.' },
+  fur_cap: { name: 'Fur Cap', size: [2, 2], stack: 1, weight: 0.35, slot: 'head', warmth: 3, rainCover: 0.05, desc: 'A close cap of cured hide, fur side in. Keeps your head warm on cold nights.' },
   fur_coat: { name: 'Fur Coat', size: [3, 3], stack: 1, weight: 2.5, slot: 'body', grid: [4, 2], warmth: 10, desc: 'Worn on the body: much warmer, and has 4×2 pockets.' },
 };
 
@@ -59,6 +61,8 @@ export const RECIPES = [
   { out: 'hide_pack', time: 180, cost: { leather: 3, cordage: 4, wood: 2 }, tools: ['blade'] },
   { out: 'bedroll', time: 90, cost: { leather: 2, fiber: 6, cordage: 2 }, tools: ['blade'] },
   { out: 'fur_coat', time: 240, cost: { leather: 4, cordage: 3 }, tools: ['blade'] },
+  { out: 'straw_hat', time: 60, cost: { fiber: 8, cordage: 1 }, note: 'Woven from long grass and lashed at the band.' },
+  { out: 'fur_cap', time: 60, cost: { leather: 1, cordage: 1 }, tools: ['blade'] },
   { out: 'shelter', time: 120, cost: { wood: 9, cordage: 4, fiber: 6 }, tools: ['axe'], build: true, note: 'Built on site; poles are cut to length with an axe.' },
 ];
 
@@ -171,7 +175,7 @@ export class Container {
 export class Inventory {
   constructor() {
     this.pockets = new Container('Pockets', POCKETS[0], POCKETS[1]);
-    this.equip = { hands: null, back: null, body: null };
+    this.equip = { head: null, hands: null, back: null, body: null };
     this.quick = new Array(QUICK_SLOTS).fill(null); // item uids
     this.now = 0;
     this.onChange = null;
@@ -189,7 +193,7 @@ export class Inventory {
   // Every item the player carries, including equipment and nested contents
   *all() {
     for (const c of this.containers) for (const p of c.slots) yield p.item;
-    for (const k of ['back', 'body', 'hands']) if (this.equip[k]) yield this.equip[k];
+    for (const k of ['head', 'back', 'body', 'hands']) if (this.equip[k]) yield this.equip[k];
     if (this.equip.hands?.grid) for (const p of this.equip.hands.grid.slots) yield p.item;
   }
 
@@ -402,8 +406,24 @@ export class Inventory {
     if (this.equip[target] === item) return null;
     if (target === 'hands') return this.takeInHands(item);
     if (def.slot !== target) return `The ${def.name} can't be worn there.`;
-    if (this.equip[target]) return `Take off the ${ITEMS[this.equip[target].id].name} first.`;
-    this.detach(item);
+    const old = this.equip[target];
+    if (old) {
+      // Swap: the piece you were wearing goes where the new one came from,
+      // or anywhere it fits
+      if (old.grid?.slots.length) return `Empty the ${ITEMS[old.id].name} first.`;
+      const from = this.locate(item);
+      const spot = from?.slots.find((p) => p.item === item);
+      this.detach(item);
+      this.equip[target] = null;
+      if (from && from.fits(old, spot.x, spot.y, false)) from.place(old, spot.x, spot.y, false);
+      else if (!this.store(old, { merge: false })) {
+        this.detach(item);
+        this.equip[target] = old;
+        if (from) from.place(item, spot.x, spot.y, spot.rot); else this.store(item);
+        this.changed();
+        return `No room to put the ${ITEMS[old.id].name} away. Take it off and drop it first.`;
+      }
+    } else this.detach(item);
     this.equip[target] = item;
     this.changed();
     return null;

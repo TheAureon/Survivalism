@@ -122,6 +122,19 @@ export class Character {
     this.setLayer(this.layer ?? 0);
   }
 
+  // Whatever is in the head slot sits on top of the head
+  setHeadwear(id) {
+    if (id === this.headwearId) return;
+    this.headwearId = id;
+    if (this.headwear) this.neck.remove(this.headwear);
+    this.headwear = id ? createItemMesh(id) : null;
+    if (this.headwear) {
+      this.headwear.position.y = this.head.position.y + 0.3 * U;
+      this.neck.add(this.headwear);
+    }
+    this.setLayer(this.layer ?? 0);
+  }
+
   setLayer(layer) {
     this.layer = layer;
     this.root.traverse((o) => o.layers.set(layer));

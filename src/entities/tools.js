@@ -11,6 +11,30 @@ const berryMat = new THREE.MeshStandardMaterial({ color: 0x9b1020, roughness: 0.
 const leatherMat = new THREE.MeshStandardMaterial({ color: 0x7a5534, roughness: 0.8 });
 const spoiledMat = new THREE.MeshStandardMaterial({ color: 0x5d6b3a, roughness: 0.6 });
 const clothMat = new THREE.MeshStandardMaterial({ color: 0xd8d0bc, roughness: 1 });
+function strawTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d6b56a';
+  g.fillRect(0, 0, 64, 64);
+  // Plaited bands of grass
+  for (let y = 0; y < 64; y += 4) {
+    for (let x = 0; x < 64; x += 8) {
+      const o = (y / 4) % 2 ? 4 : 0;
+      g.fillStyle = (x + y) % 16 ? '#c49d52' : '#e3c67f';
+      g.fillRect(x + o, y, 6, 3);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(4, 2);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const strawMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: strawTexture(), roughness: 1, side: THREE.DoubleSide });
+const hatBandMat = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.9 });
+const furMat = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 1 });
+const furRimMat = new THREE.MeshStandardMaterial({ color: 0xb59a78, roughness: 1, flatShading: true });
 const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
 
 function handle(len, r = 0.025) {
@@ -222,6 +246,33 @@ export function createItemMesh(type) {
       m.position.set(0, 0.05, 0.08);
       m.castShadow = true;
       g.add(m);
+      break;
+    }
+    // Headwear: built with the bottom of the crown at the origin
+    case 'straw_hat': {
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.235, 0.17, 24, 1, false), strawMat);
+      crown.position.y = 0.085;
+      const top = new THREE.Mesh(new THREE.CircleGeometry(0.2, 24), strawMat);
+      top.rotation.x = -Math.PI / 2;
+      top.position.y = 0.17;
+      // A gently drooping brim
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.43, 0.05, 32, 1, true), strawMat);
+      brim.position.y = -0.01;
+      const brimTop = new THREE.Mesh(new THREE.RingGeometry(0.235, 0.43, 32), strawMat);
+      brimTop.rotation.x = -Math.PI / 2;
+      brimTop.position.y = 0.015;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.228, 0.236, 0.04, 24), hatBandMat);
+      band.position.y = 0.035;
+      for (const m of [crown, top, brim, brimTop, band]) { m.castShadow = true; g.add(m); }
+      break;
+    }
+    case 'fur_cap': {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.235, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), furMat);
+      dome.scale.y = 0.85;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.045, 8, 24), furRimMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.01;
+      for (const m of [dome, rim]) { m.castShadow = true; g.add(m); }
       break;
     }
     default:

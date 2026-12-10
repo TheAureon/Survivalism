@@ -91,7 +91,8 @@ The game aims for realistic survival rather than an arcade health bar.
 Space is limited as well as weight, so you have to choose what to carry.
 
 - **Grids.** Every item has a size (a stone is 1×1, branches 1×2, an axe 1×3, a hide 2×2, a spear 1×6) and has to fit in a grid. You start with only 4×2 pockets.
-- **Equipment.** You have three slots:
+- **Equipment.** You have four slots:
+  - **Head** holds a hat. You start in a straw hat (sheds a little rain); a fur cap from cured hide keeps your head warm. Wearing one hat puts the other where the new one came from.
   - **Hands** hold one item of any size. A spear, a bedroll or a hide you can't fit anywhere else you carry in your hands, and then you can't use a tool.
   - **Back** holds a woven pack (5×4 storage) or a hide backpack (6×6).
   - **Body** holds the fur coat. It's only warm while you wear it, and it adds 4×2 pockets.
