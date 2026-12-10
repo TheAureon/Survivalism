@@ -15,6 +15,8 @@ Open the URL that Vite prints (usually http://localhost:5173). The title screen 
 
 For a production build, run `npm run build`. The static site goes into `dist/`.
 
+For a single playable file, run `npm run build:single`. It writes `standalone/index.html` with everything inlined, so you can open it straight from disk in a browser, with no server.
+
 ### URL options
 | Option | Effect |
 |---|---|
