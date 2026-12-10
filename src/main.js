@@ -105,8 +105,7 @@ class Game {
     buildIcons();
     this.ui = new UI(this.inv);
     this.setupStory();
-    // You wash up still wearing your straw hat
-    this.inv.equip.head = createItem('straw_hat');
+    this.wearDefaultHat();
     this.sound = new Sound();
     const uiChange = this.inv.onChange;
     this.inv.onChange = () => { uiChange(); this.updateHeld(); this.updateOutfit(); };
@@ -416,8 +415,17 @@ class Game {
     }
   }
 
+  // The straw hat is the default: you always start with one on
+  wearDefaultHat() {
+    if (!this.inv.equip.head) {
+      this.inv.equip.head = createItem('straw_hat');
+      this.inv.changed();
+    }
+  }
+
   respawn() {
     this.stats.reset();
+    this.wearDefaultHat();
     this.crafting = this.swap = null;
     this.ui.crafting = null;
     this.player.respawn(this.spawnPoint);
@@ -436,7 +444,12 @@ class Game {
     this.endSleep(null);
     // Everything you carried stays where you fell
     const p = this.player.pos;
+    // Your hat stays on your head; everything else stays where you fell
+    const hat = this.inv.equip.head;
+    this.inv.equip.head = null;
     for (const it of this.inv.takeAll()) this.ground.drop(it, p.x, p.z, 0.9);
+    this.inv.equip.head = hat;
+    this.inv.changed();
     document.getElementById('death-cause').textContent = `You ${this.stats.cause || 'died'}. You survived ${Math.max(0, Math.floor(this.env.totalHours - this.startHours))} hours, until day ${this.env.day}.`;
     document.getElementById('death').classList.remove('hidden');
     this.input.unlock();
