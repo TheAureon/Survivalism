@@ -14,7 +14,7 @@ export const ITEMS = {
   hide: { name: 'Raw Hide', size: [2, 2], stack: 1, weight: 1.5, spoil: 36, spoilsTo: null, desc: 'A fresh, wet hide. Scrape and dry it by a fire to make leather before it rots (~1.5 days).' },
   leather: { name: 'Cured Hide', size: [2, 2], stack: 2, weight: 0.9, desc: 'Scraped and dried hide. Used for packs, clothing and waterskins.' },
   cordage: { name: 'Cordage', size: [1, 1], stack: 10, weight: 0.03, desc: 'Plant fibre twisted into cord. Lashes tools and structures together.' },
-  flake: { name: 'Sharp Flake', size: [1, 1], stack: 4, weight: 0.1, tool: true, blade: true, durability: 25, desc: 'A razor-edged stone flake knapped from a larger stone. Cuts, but dulls and breaks quickly.' },
+  flake: { name: 'Sharp Flake', size: [1, 1], stack: 1, weight: 0.1, tool: true, blade: true, durability: 25, desc: 'A razor-edged stone flake knapped from a larger stone. Cuts, but dulls and breaks quickly.' },
   knife: { name: 'Stone Knife', size: [1, 2], stack: 1, weight: 0.25, tool: true, blade: true, durability: 120, desc: 'A hafted stone blade. The best tool for skinning, scraping and cutting.' },
   berries: { name: 'Berries', size: [1, 1], stack: 15, weight: 0.02, food: 2, water: 1, spoil: 48, spoilsTo: null, desc: 'A handful of berries. Rots in ~2 days.' },
   raw_meat: { name: 'Raw Meat', size: [1, 1], stack: 1, weight: 0.6, food: 12, spoil: 20, spoilsTo: 'spoiled_meat', poison: 0.6, desc: 'Cook it! Eaten raw it will likely make you ill. Spoils in under a day.' },
@@ -45,7 +45,7 @@ export const ITEMS = {
 // (lower with skill). The world keeps going while you work.
 export const RECIPES = [
   { out: 'cordage', time: 10, cost: { fiber: 3 } },
-  { out: 'flake', time: 10, cost: { stone: 1 }, fail: 0.45, note: 'Knapping: the stone may shatter.' },
+  { out: 'flake', time: 10, cost: { stone: 1 }, fail: 0.3, note: 'Knapping: the stone may shatter.' },
   { out: 'knife', time: 25, cost: { flake: 1, wood: 1, cordage: 1 }, tools: ['blade'] },
   { out: 'leather', time: 120, cost: { hide: 1 }, tools: ['blade'], fire: true, note: 'Scrape the hide, then dry it by the fire.' },
   { out: 'axe', time: 45, cost: { stone: 2, wood: 1, cordage: 2 }, tools: ['blade'], fail: 0.25, note: 'Shaping the head may fail.' },
@@ -411,15 +411,17 @@ export class Inventory {
       // Swap: the piece you were wearing goes where the new one came from,
       // or anywhere it fits
       if (old.grid?.slots.length) return `Empty the ${ITEMS[old.id].name} first.`;
-      const from = this.locate(item);
+      const where = this.locate(item);
+      const from = where instanceof Container ? where : null; // a grid, or null (hands, ground)
       const spot = from?.slots.find((p) => p.item === item);
       this.detach(item);
       this.equip[target] = null;
-      if (from && from.fits(old, spot.x, spot.y, false)) from.place(old, spot.x, spot.y, false);
+      if (where === 'hands') this.equip.hands = old; // straight swap from your hands
+      else if (from && from.fits(old, spot.x, spot.y, false)) from.place(old, spot.x, spot.y, false);
       else if (!this.store(old, { merge: false })) {
         this.detach(item);
         this.equip[target] = old;
-        if (from) from.place(item, spot.x, spot.y, spot.rot); else this.store(item);
+        if (from) from.place(item, spot.x, spot.y, spot.rot); // an item from the ground just stays there
         this.changed();
         return `No room to put the ${ITEMS[old.id].name} away. Take it off and drop it first.`;
       }

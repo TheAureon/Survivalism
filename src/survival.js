@@ -69,7 +69,9 @@ export class Survival {
     const { activity, swimming, inWater, sleeping } = ctx;
 
     // ---------- thermal ----------
-    let feels = ctx.ambient - ctx.wind * (ctx.sheltered ? 0.15 : 0.6) - (this.wetness / 100) * 9 + ctx.insulation + ctx.fireHeat;
+    let feels = ctx.ambient - ctx.wind * (ctx.sheltered ? 0.15 : 0.6) - (this.wetness / 100) * 9 + ctx.insulation;
+    // A fire makes up a cold deficit; it can't push you far past comfortable
+    feels += Math.min(ctx.fireHeat, Math.max(0, 30 - feels));
     if (activity === 'sprint') feels += 6;
     else if (activity === 'walk') feels += 2;
     if (inWater) feels = ctx.waterTemp - 8 + ctx.insulation * 0.25 + (swimming ? 3 : 0);

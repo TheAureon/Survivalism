@@ -369,7 +369,7 @@ class Game {
     this.scene.add(ship);
     this.shipLight = ship;
     this.ui.log('Far out on the dark water, a light answers.');
-    setTimeout(() => this.showEnding(), 9000);
+    setTimeout(() => { if (this.stats.alive) this.showEnding(); else this.rescued = false; }, 9000);
   }
 
   showEnding() {
@@ -440,6 +440,8 @@ class Game {
 
   die() {
     this.running = false;
+    this.cancelCraft();
+    this.closePanels();
     this.cancelPlacement();
     this.endSleep(null);
     // Everything you carried stays where you fell
@@ -721,47 +723,40 @@ class Game {
     else this.finishDismantle(c);
   }
 
-  // Use up crafting materials: carried items first, then the pile on the ground
-  consumeMaterial(id, n) {
-    const have = Math.min(n, this.inv.count(id));
-    if (have) this.inv.remove(id, have);
-    n -= have;
-    for (const g of this.groundNear()) {
-      if (n <= 0) break;
-      if (g.item.id !== id) continue;
-      const take = Math.min(n, g.item.qty);
-      g.item.qty -= take;
-      n -= take;
-      if (g.item.qty <= 0) this.ground.take(g);
-    }
-  }
-
   finishCraft(c) {
     const r = c.r;
     const st = this.recipeStatus(r);
     if (!st.ok) return this.hint('craft', `Crafting failed — you no longer have ${st.needs.filter((n) => !n.ok).map((n) => n.text).join(', ')}.`);
-    for (const t of r.tools || []) this.wearItem(this.findTool(t), Math.max(1, Math.round(r.time / 15)));
+    const tools = (r.tools || []).map((t) => this.findTool(t));
+    const wearTools = () => {
+      const carried = new Set(this.inv.all());
+      for (const t of tools) if (t && carried.has(t)) this.wearItem(t, Math.max(1, Math.round(r.time / 15)));
+    };
     if (Math.random() < st.fail) {
       // A botched attempt wastes the stone; other parts are kept
       const lost = r.cost.stone ? { stone: r.cost.stone } : r.cost;
       for (const [id, n] of Object.entries(lost)) this.consumeMaterial(id, n);
+      wearTools();
       this.skill += (1 - this.skill) * 0.01;
       this.sound.mine();
-      return this.ui.log(r.out === 'flake' ? 'The stone shattered into useless chips.' : `The ${ITEMS[r.out].name} came apart — ${Object.entries(lost).map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')} wasted.`);
+      const what = Object.entries(lost).map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ');
+      const msg = r.out === 'flake'
+        ? `Failed: the stone shattered into useless chips (${what} lost). Try again with another stone.`
+        : `Failed: the ${ITEMS[r.out].name} came apart (${what} lost).`;
+      this.ui.notice(msg, true);
+      return this.ui.log(msg);
     }
     for (const [id, n] of Object.entries(r.cost)) this.consumeMaterial(id, n);
+    wearTools();
     // Quality of tools depends on skill
-    const before = new Set([...this.inv.all()]);
     const quality = Math.min(1, 0.55 + 0.35 * this.skill + Math.random() * 0.15);
-    this.inv.add(r.out, 1);
-    if (ITEMS[r.out].durability) {
-      const made = [...this.inv.all()].find((it) => it.id === r.out && !before.has(it))
-        || this.ground.list.map((g) => g.item).find((it) => it.id === r.out && it.cond === 1);
-      if (made) { made.cond = made.maxCond = quality; this.inv.changed(); }
-    }
+    const made = createItem(r.out, 1, this.inv.now);
+    if (ITEMS[r.out].durability) made.cond = made.maxCond = quality;
+    if (!this.inv.store(made)) this.inv.onOverflow(made);
     this.skill += (1 - this.skill) * 0.025;
     this.sound.craft();
     const q = ITEMS[r.out].durability ? ` (${quality > 0.9 ? 'fine' : quality > 0.72 ? 'decent' : 'crude'} work)` : '';
+    this.ui.notice(`Crafted ${ITEMS[r.out].name}${q}`);
     this.ui.log(`Crafted ${ITEMS[r.out].name}${q}`);
   }
 
@@ -853,7 +848,7 @@ class Game {
       s.cond.splinted = true;
       this.ui.log('You splint your ankle. It will heal faster.');
     } else if (it.food) {
-      if (s.food > 96) { this.hint('full', "You're full."); return; }
+      if (s.food > 96) { this.hint('fed', "You're full."); return; }
       s.food = Math.min(100, s.food + it.food);
       if (it.water) s.water = Math.min(100, s.water + it.water);
       if (it.poison && Math.random() < it.poison) {
@@ -866,6 +861,15 @@ class Game {
   }
 
   waterskins() { return [...this.inv.all()].filter((it) => ITEMS[it.id].capacity); }
+
+  // Close the inventory or journal and give the controls back
+  closePanels() {
+    const open = this.ui.inventoryOpen || this.ui.journalOpen;
+    if (this.ui.inventoryOpen) this.ui.toggleInventory(false);
+    if (this.ui.journalOpen) this.ui.toggleJournal(false);
+    this.input.enabled = true;
+    if (open && this.stats.alive) this.input.lock();
+  }
 
   // ---------- sleep ----------
   trySleep(forced = false) {
@@ -883,10 +887,11 @@ class Game {
     this.player.sleeping = true;
     this.sleepStartHealth = s.health;
     this.sleepStart = this.env.totalHours;
-    this.ui.toggleInventory(false);
+    this.closePanels();
     this.ui.showSleep(true, this.env.clockString(), forced ? 'You collapse from exhaustion…' : 'Sleeping…');
     const where = this.shelterAt(p.x, p.z) ? 'in the lean-to' : this.inv.count('bedroll') ? 'on your bedroll' : 'on the hard ground';
-    this.crafting = this.ui.crafting = this.swap = null;
+    this.cancelCraft();
+    this.swap = null;
     this.ui.log(`You lie down ${where}.`);
   }
 
@@ -1536,13 +1541,13 @@ class Game {
       if (inp.hit('KeyH') && inv.hands) this.startSwap(inv.hands);
       if (inp.hit('KeyG') && inv.hands) this.dropItem(inv.hands);
     }
-    if (inp.hit('KeyJ') || (this.ui.journalOpen && inp.hit('Escape'))) {
+    if (!this.ui.inventoryOpen && (inp.hit('KeyJ') || (this.ui.journalOpen && inp.hit('Escape')))) {
       if (this.ui.journalOpen || inp.hit('KeyJ')) this.openJournal(this.ui.journalOpen ? null : this.journal[this.journal.length - 1]);
     }
     if (inp.hit('KeyV')) this.player.toggleMode();
     if (inp.hit('KeyZ')) this.trySleep();
     if (inp.hit('KeyM')) { this.sound.setMuted(!this.sound.muted); this.ui.log(this.sound.muted ? 'Sound muted' : 'Sound on'); }
-    if (inp.hit('Tab') || inp.hit('KeyI') || (this.ui.inventoryOpen && inp.hit('Escape'))) {
+    if (!this.ui.journalOpen && (inp.hit('Tab') || inp.hit('KeyI') || (this.ui.inventoryOpen && inp.hit('Escape')))) {
       const open = !this.ui.inventoryOpen && !inp.hit('Escape');
       this.ui.toggleInventory(open);
       inp.enabled = !open;

@@ -252,3 +252,9 @@ img.gi { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 #ending-text { font-size: 17px; line-height: 1.6; color: #cfc6ae; margin: 0 0 32px; }
 #ending-continue { background: none; color: #f3d98f; padding: 8px 0; font-size: 20px; font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; border-radius: 0; }
 #ending-continue:hover { background: none !important; color: #fff; }
+
+#notice { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); max-width: 560px; text-align: center; padding: 10px 18px; border-radius: 6px;
+  background: rgba(10,14,12,0.72); color: #f3ead2; font-size: 15px; opacity: 0; pointer-events: none; z-index: 12; }
+#notice.bad { color: #ffb3a0; border: 1px solid rgba(255,120,90,0.35); }
+#notice.show { animation: notice 4.5s ease forwards; }
+@keyframes notice { 0% { opacity: 0; transform: translate(-50%, 6px); } 8% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }

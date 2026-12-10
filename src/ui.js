@@ -149,7 +149,7 @@ export class UI {
       const reqs = st.needs.filter((n) => n.kind !== 'mat' && !n.hidden).map((n) => `<span class="${n.ok ? 'okr' : 'miss'}">${n.text}</span>`).join(' · ');
       const busy = cr && cr.kind === 'craft' && cr.r === r;
       const extra = [r.build ? `${fmtTime(st.time)} of work once the materials are there` : fmtTime(st.time)];
-      if (st.fail > 0.005) extra.push(`${Math.round(st.fail * 100)}% chance to fail`);
+      if (st.fail > 0.005) extra.push(`${Math.round(st.fail * 100)}% chance to fail and lose the ${r.cost.stone ? 'stone' : 'materials'}`);
       return `<div class="recipe${st.ok ? '' : ' locked'}" title="${it.desc}${r.note ? ' ' + r.note : ''}"><div class="i">${icon(r.out)}</div>
         <div class="info"><b>${it.name}</b> <span class="dim">${r.build ? 'built on site' : `${it.size.join('×')} · ${it.weight} kg`}</span>
         <div class="cost">${mats}</div>${reqs ? `<div class="reqs">Needs ${reqs}</div>` : ''}
@@ -409,6 +409,16 @@ export class UI {
   setProgress(v) {
     this.progressEl.style.opacity = v === null ? 0 : 1;
     if (v !== null) this.progressEl.firstChild.style.width = `${Math.round(v * 100)}%`;
+  }
+
+  // A short message in the middle of the screen (craft results)
+  notice(text, bad = false) {
+    const el = $('notice');
+    el.textContent = text;
+    el.classList.toggle('bad', bad);
+    el.classList.remove('show');
+    void el.offsetWidth; // restart the animation
+    el.classList.add('show');
   }
 
   log(text) {
