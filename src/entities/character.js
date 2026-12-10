@@ -1,6 +1,7 @@
 // Procedurally animated humanoid used for the third-person body, and the
 // first-person viewmodel arm.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createItemMesh } from './tools.js';
 
 const mats = {
@@ -14,12 +15,32 @@ const mats = {
   eye: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3 }),
 };
 
-function limb(r, len, mat) {
-  const g = new THREE.CapsuleGeometry(r, len, 4, 10);
-  g.translate(0, -len / 2 - r * 0.4, 0);
-  const m = new THREE.Mesh(g, mat);
+// Blocky figure: a rounded head on a square torso, flat box arms and legs.
+// Everything is measured in U, the width of one limb.
+const U = 0.364;
+const HIP_Y = 2 * U;
+
+function box(w, h, d, mat, y = 0, z = 0) {
+  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.06), mat);
+  m.position.set(0, y, z);
   m.castShadow = true;
+  m.receiveShadow = true;
   return m;
+}
+
+// Head: a short cylinder with rounded top and bottom edges
+function headGeometry(r, h, rc) {
+  const pts = [new THREE.Vector2(0, -h / 2)];
+  const arc = (cx, cy, a0, a1) => {
+    for (let i = 0; i <= 6; i++) {
+      const a = a0 + (a1 - a0) * (i / 6);
+      pts.push(new THREE.Vector2(cx + Math.cos(a) * rc, cy + Math.sin(a) * rc));
+    }
+  };
+  arc(r - rc, -h / 2 + rc, -Math.PI / 2, 0);
+  arc(r - rc, h / 2 - rc, 0, Math.PI / 2);
+  pts.push(new THREE.Vector2(0, h / 2));
+  return new THREE.LatheGeometry(pts, 28);
 }
 
 function pivot(parent, x, y, z) {
@@ -32,74 +53,48 @@ function pivot(parent, x, y, z) {
 export class Character {
   constructor() {
     this.root = new THREE.Group();
-    this.body = pivot(this.root, 0, 0.95, 0);
-    const pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.12, 4, 10), mats.pants);
-    pelvis.rotation.z = Math.PI / 2;
-    pelvis.castShadow = true;
-    this.body.add(pelvis);
+    this.body = pivot(this.root, 0, HIP_Y, 0);
 
-    this.spine = pivot(this.body, 0, 0.05, 0);
-    this.torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.32, 4, 12), mats.shirt);
-    this.torso.scale.set(1.15, 1, 0.75);
-    this.torso.position.y = 0.3;
-    this.torso.castShadow = true;
+    this.spine = pivot(this.body, 0, 0, 0);
+    this.torso = box(2 * U, 2 * U, U, mats.shirt, U);
     this.spine.add(this.torso);
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.16), mats.pack);
-    pack.position.set(0, 0.33, -0.2);
-    pack.castShadow = true;
-    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.34, 10), mats.shirt);
+    const pack = box(1.3 * U, 1.3 * U, 0.45 * U, mats.pack, U * 1.05, -0.72 * U);
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * U, 0.2 * U, 1.4 * U, 12), mats.shirt);
     roll.rotation.z = Math.PI / 2;
-    roll.position.set(0, 0.56, -0.2);
+    roll.position.set(0, 1.85 * U, -0.72 * U);
+    roll.castShadow = true;
     this.spine.add(pack, roll);
 
-    this.neck = pivot(this.spine, 0, 0.6, 0);
-    const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 8), mats.skin);
-    neckMesh.position.y = 0.03;
-    this.head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), mats.skin);
-    this.head.scale.set(0.95, 1.1, 1);
-    this.head.position.y = 0.16;
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.122, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mats.hair);
-    hair.position.set(0, 0.175, -0.01);
-    hair.scale.set(0.98, 1.1, 1.05);
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), mats.eye);
-    eyeL.position.set(0.04, 0.17, 0.1);
-    const eyeR = eyeL.clone();
-    eyeR.position.x = -0.04;
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.05, 6), mats.skin);
-    nose.rotation.x = Math.PI / 2;
-    nose.position.set(0, 0.14, 0.12);
-    this.neck.add(neckMesh, this.head, hair, eyeL, eyeR, nose);
-    for (const m of [this.head, hair]) m.castShadow = true;
+    this.neck = pivot(this.spine, 0, 2 * U, 0);
+    this.head = new THREE.Mesh(headGeometry(0.6 * U, 0.92 * U, 0.2 * U), mats.skin);
+    this.head.position.y = 0.46 * U;
+    this.head.castShadow = true;
+    this.neck.add(this.head);
 
+    // Each arm is one block split at the elbow so it can still bend
     const arm = (side) => {
-      const sh = pivot(this.spine, side * 0.23, 0.5, 0);
-      const upper = limb(0.055, 0.22, mats.shirt);
+      const sh = pivot(this.spine, side * 1.5 * U, 1.75 * U, 0);
+      const upper = box(U, 1.02 * U, U, mats.shirt, -0.25 * U);
       sh.add(upper);
-      const el = pivot(sh, 0, -0.3, 0);
-      const fore = limb(0.048, 0.2, mats.shirt);
-      el.add(fore);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), mats.skin);
-      hand.scale.set(0.8, 1.1, 0.9);
-      hand.position.y = -0.3;
-      hand.castShadow = true;
-      el.add(hand);
-      const grip = pivot(el, 0, -0.31, 0.01);
+      const el = pivot(sh, 0, -0.75 * U, 0);
+      const fore = box(U, 0.78 * U, U, mats.shirt, -0.38 * U);
+      const hand = box(0.98 * U, 0.24 * U, 0.98 * U, mats.skin, -0.87 * U);
+      el.add(fore, hand);
+      const grip = pivot(el, 0, -0.85 * U, 0.05 * U);
       grip.rotation.x = Math.PI / 2;
       return { sh, el, grip, upper, fore };
     };
     this.armL = arm(1);
     this.armR = arm(-1);
 
+    // Legs are blocks too, split at the knee, with a boot band at the bottom
     const leg = (side) => {
-      const hip = pivot(this.body, side * 0.1, -0.03, 0);
-      hip.add(limb(0.075, 0.32, mats.pants));
-      const knee = pivot(hip, 0, -0.44, 0);
-      knee.add(limb(0.062, 0.32, mats.pants));
-      const foot = pivot(knee, 0, -0.44, 0);
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.24), mats.boots);
-      boot.position.set(0, -0.02, 0.05);
-      boot.castShadow = true;
-      foot.add(boot);
+      const hip = pivot(this.body, side * 0.5 * U, 0, 0);
+      hip.add(box(0.99 * U, 1.02 * U, U, mats.pants, -0.5 * U));
+      const knee = pivot(hip, 0, -U, 0);
+      knee.add(box(0.99 * U, 0.74 * U, U, mats.pants, -0.37 * U));
+      const foot = pivot(knee, 0, -U, 0);
+      foot.add(box(0.99 * U, 0.26 * U, 1.04 * U, mats.boots, 0.13 * U, 0.02 * U));
       return { hip, knee, foot };
     };
     this.legL = leg(1);
@@ -123,7 +118,7 @@ export class Character {
     this.heldType = type;
     if (this.held) this.armR.grip.remove(this.held);
     this.held = type ? createItemMesh(type) : null;
-    if (this.held) this.armR.grip.add(this.held);
+    if (this.held) { this.held.scale.multiplyScalar(1.5); this.armR.grip.add(this.held); }
     this.setLayer(this.layer ?? 0);
   }
 
@@ -155,7 +150,7 @@ export class Character {
     this.legR.foot.rotation.x = 0.2 * a * s;
 
     // Body
-    this.body.position.y = 0.95 + Math.abs(s) * 0.045 * a - b.air * 0.05 - (1 - Math.min(a * 3, 1)) * 0.005 * Math.sin(t * 2);
+    this.body.position.y = HIP_Y + Math.abs(s) * 0.045 * a - b.air * 0.05 - (1 - Math.min(a * 3, 1)) * 0.005 * Math.sin(t * 2);
     this.spine.rotation.x = 0.06 * b.run + Math.sin(t * 1.8) * 0.015 + b.swim * 0.9;
     this.spine.rotation.y = s * a * 0.15;
     this.neck.rotation.x = -0.06 * b.run - b.swim * 0.8;
@@ -202,11 +197,9 @@ export class ViewModel {
     this.group.position.copy(this.base);
     this.arm = new THREE.Group();
     this.group.add(this.arm);
-    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.32, 4, 10), mats.shirt);
-    sleeve.rotation.x = Math.PI / 2;
-    sleeve.position.z = 0.2;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), mats.skin);
-    hand.scale.set(0.85, 0.8, 1.15);
+    const sleeve = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.1, 0.36, 2, 0.008), mats.shirt);
+    sleeve.position.z = 0.22;
+    const hand = new THREE.Mesh(new RoundedBoxGeometry(0.098, 0.098, 0.08, 2, 0.008), mats.skin);
     hand.position.z = 0.0;
     this.arm.add(sleeve, hand);
     this.sleeve = sleeve;

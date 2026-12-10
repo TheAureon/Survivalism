@@ -149,7 +149,7 @@ src/
     lore.js            the wreck, Marlow's camp, cairns, journal pages and the summit beacon
   entities/
     player.js          character controller and first/third-person camera
-    character.js       procedural humanoid and first-person viewmodel
+    character.js       blocky character (box limbs, rounded head) and first-person arm
     animals.js         deer and wolf models and AI
     tools.js           held item meshes
 ```
