@@ -102,6 +102,23 @@ export function createItem(id, qty = 1, now = 0) {
   return it;
 }
 
+// Plain-data copies of items for the save file, and back again
+export function serializeItem(it) {
+  const o = { ...it };
+  if (it.grid) o.grid = it.grid.slots.map((p) => ({ item: serializeItem(p.item), x: p.x, y: p.y, rot: p.rot }));
+  return o;
+}
+
+export function restoreItem(o) {
+  if (!o || !ITEMS[o.id]) return null;
+  const it = createItem(o.id, o.qty);
+  const { grid, ...rest } = o;
+  Object.assign(it, rest);
+  if (grid && it.grid) for (const p of grid) { const c = restoreItem(p.item); if (c) it.grid.place(c, p.x, p.y, p.rot); }
+  nextUid = Math.max(nextUid, it.uid + 1);
+  return it;
+}
+
 export function itemWeight(it) {
   const def = ITEMS[it.id];
   let w = def.weight * it.qty + (it.water || 0) * 0.5;
@@ -219,6 +236,21 @@ export class Inventory {
   }
 
   changed() { this.onChange?.(); }
+
+  serialize() {
+    const ser = (c) => c.slots.map((p) => ({ item: serializeItem(p.item), x: p.x, y: p.y, rot: p.rot }));
+    const equip = {};
+    for (const [k, it] of Object.entries(this.equip)) equip[k] = it ? serializeItem(it) : null;
+    return { pockets: ser(this.pockets), equip, quick: [...this.quick] };
+  }
+
+  restore(d) {
+    this.pockets.slots = [];
+    for (const p of d.pockets || []) { const it = restoreItem(p.item); if (it) this.pockets.place(it, p.x, p.y, p.rot); }
+    for (const k of Object.keys(this.equip)) this.equip[k] = restoreItem(d.equip?.[k]);
+    this.quick = new Array(QUICK_SLOTS).fill(null).map((_, i) => d.quick?.[i] ?? null);
+    this.changed();
+  }
 
   // Put an item instance somewhere sensible: merge stacks, then free space,
   // then empty hands. Returns true if stored.

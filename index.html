@@ -15,6 +15,7 @@
 
   <div id="hud" class="hidden">
     <div id="crosshair"></div>
+    <div id="saved"></div>
     <div id="hitmarker"></div>
     <div id="prompt"></div>
     <div id="progress"><div></div></div>
@@ -70,6 +71,9 @@
       </div>
       <nav class="title-nav hidden" id="title-nav">
         <button id="play" class="primary">Begin</button>
+        <p class="save-info hidden" id="save-info"></p>
+        <button id="savegame" class="hidden">Save game</button>
+        <button id="newgame" class="hidden">New game</button>
         <button data-panel="controls">Controls</button>
         <button data-panel="notes">Field notes</button>
       </nav>
@@ -142,6 +146,7 @@
       <h1 class="red">YOU DIED</h1>
       <p id="death-cause"></p>
       <button id="respawn">Respawn</button>
+      <button id="loadsave" class="hidden">Load last save</button>
     </div>
   </div>
 

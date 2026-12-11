@@ -57,6 +57,15 @@ The coastal freighter *Calloway* goes down in a storm, far from any charted land
 
 Press J to read the pages you have found. The journal also shows what to do next.
 
+## Saving
+
+- The game saves itself every 90 seconds while you play, when you pause, when you wake from sleep and when you close or leave the tab.
+- **Save game** on the pause menu (Esc) saves on demand.
+- With a save, the title screen offers **Continue** and shows the day and time it was saved. **New game** asks for a second click before it erases the save.
+- After dying you can respawn on the shore as usual, or choose **Load last save**.
+- Everything is kept: the survivor's health, conditions, skill and inventory (with pack contents and quick slots), the time and weather, fires and their fuel, food on the spit, shelters, building sites, items on the ground, felled trees and picked bushes, animals and carcasses, and the story so far.
+- Saves live in the browser's local storage, one save per browser. Clearing site data deletes it.
+
 ## Survival mechanics
 The game aims for realistic survival rather than an arcade health bar.
 
@@ -133,6 +142,7 @@ Crafting works from real materials and tools, and it takes time.
 ```
 src/
   main.js              game loop, interaction, combat, sleep, wiring
+  save.js              save games: serialize the game state to local storage and back
   noise.js             seeded RNG, simplex and tileable noise
   input.js             keyboard/mouse with pointer lock
   items.js             items, recipes, tool stats, grid containers and inventory (instances, stacks, equipment)

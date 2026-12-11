@@ -428,6 +428,33 @@ export class Vegetation {
     }
   }
 
+  // Save support: the state of every object that differs from a fresh world
+  serialize() {
+    const out = [];
+    this.objects.forEach((o, i) => {
+      const berries = o.berries && !o.berries.ready;
+      if (o.alive && o.hp === o.maxHp && !berries) return;
+      out.push([i, o.alive ? 1 : 0, Math.round(o.respawn), o.hp, berries ? Math.round(o.berries.regrow) : -1]);
+    });
+    return out;
+  }
+
+  restore(list) {
+    for (const [i, alive, respawn, hp, regrow] of list) {
+      const o = this.objects[i];
+      if (!o) continue;
+      if (!alive) { if (o.alive) this.remove(o, respawn); else o.respawn = respawn; continue; }
+      if (!o.alive) { o.alive = true; o.mesh.setMatrixAt(o.index, o.matrix); o.mesh.instanceMatrix.needsUpdate = true; }
+      o.hp = hp;
+      if (o.berries) {
+        o.berries.ready = regrow < 0;
+        o.berries.regrow = Math.max(0, regrow);
+        o.berries.mesh.setMatrixAt(o.berries.index, o.berries.ready ? o.matrix : ZERO);
+        o.berries.mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+
   pickBerries(o) {
     if (!o.berries || !o.berries.ready) return false;
     o.berries.ready = false;

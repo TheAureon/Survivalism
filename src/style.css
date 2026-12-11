@@ -258,3 +258,10 @@ img.gi { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 #notice.bad { color: #ffb3a0; border: 1px solid rgba(255,120,90,0.35); }
 #notice.show { animation: notice 4.5s ease forwards; }
 @keyframes notice { 0% { opacity: 0; transform: translate(-50%, 6px); } 8% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- saving ---------- */
+.save-info { margin: -10px 0 10px; font-size: 13px; color: #a89f86; letter-spacing: 0.03em; }
+.title-nav button.confirm { color: #f0a080; }
+#saved { position: absolute; right: 22px; top: 96px; font-size: 13px; color: #d9cfb4; letter-spacing: 0.08em; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+#saved.show { opacity: 0.8; }
+#death .card button + button { margin-left: 10px; }

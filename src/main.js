@@ -20,6 +20,9 @@ import { UI } from './ui.js';
 import { Sound } from './audio.js';
 import { mulberry32 } from './noise.js';
 import { Lore, PAGES, BEACON_WOOD } from './world/lore.js';
+import { readSave, writeSave, deleteSave, applySave, describeSave } from './save.js';
+
+const AUTOSAVE_EVERY = 90; // real seconds
 
 const SEED = 20261209;
 const SLEEP_SPEED = 40; // game time runs this many times faster while asleep
@@ -203,16 +206,44 @@ class Game {
       closePanels();
       if (!this.started) {
         this.started = true;
-        if (!params.has('autoplay')) this.playIntro();
+        if (!params.has('autoplay') && !this.loaded) this.playIntro();
         this.player.setMode(this.player.mode);
         this.player.updateCamera(1);
+        this.refreshSaveMenu();
       }
     };
     play.onclick = () => { this.sound.init(); this.input.lock(); };
+    const newGame = document.getElementById('newgame');
+    newGame.onclick = () => {
+      // Two clicks: the first asks, the second erases the save
+      if (!newGame.classList.contains('confirm')) {
+        newGame.classList.add('confirm');
+        newGame.textContent = 'New game: click again to erase your save';
+        return;
+      }
+      deleteSave();
+      this.saveData = null;
+      if (this.started || this.loaded) { location.reload(); return; }
+      this.refreshSaveMenu();
+    };
+    document.getElementById('savegame').onclick = () => {
+      const btn = document.getElementById('savegame');
+      btn.textContent = this.saveGame() ? 'Saved' : 'Could not save';
+      setTimeout(() => { btn.textContent = 'Save game'; }, 1500);
+      this.refreshSaveMenu();
+    };
     document.getElementById('respawn').onclick = () => this.respawn();
+    document.getElementById('loadsave').onclick = () => location.reload();
+    this.saveData = readSave();
+    this.refreshSaveMenu();
+    // A saved game is loaded straight away, so the title screen shows your island
+    if (this.saveData && !params.has('new')) this.loadGame(this.saveData);
+    window.addEventListener('pagehide', () => this.autoSave());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.autoSave(); });
     document.getElementById('ending-continue').onclick = () => {
       document.getElementById('ending').classList.add('gone');
       this.ended = false;
+      this.autoSave();
       this.ui.showHud(true);
       this.sound.init();
       this.input.lock();
@@ -234,6 +265,8 @@ class Game {
         this.ui.showHud(false);
         this.titleClock();
         this.running = false;
+        this.autoSave();
+        this.refreshSaveMenu();
       }
     };
     // If pointer lock is unavailable (e.g. automated testing) allow ?autoplay
@@ -249,7 +282,7 @@ class Game {
   // Slow cinematic orbit around the spawn point for the title screen
   updateTitleCamera(dt) {
     this.titleTime += dt;
-    const sp = this.spawnPoint;
+    const sp = this.loaded ? this.player.pos : this.spawnPoint;
     const t = this.titleTime;
     const ang = -0.6 + t * 0.016;
     const r = 46 + Math.sin(t * 0.05) * 8;
@@ -356,6 +389,14 @@ class Game {
 
   rescue() {
     this.rescued = true;
+    this.showShip();
+    this.ui.log('Far out on the dark water, a light answers.');
+    setTimeout(() => { if (this.stats.alive) this.showEnding(); else this.rescued = false; }, 9000);
+  }
+
+  // The rescue boat's light out at sea
+  showShip() {
+    if (this.shipLight) return;
     const L = this.lore;
     const x = L.wreck.x + L.seaward.x * 260, z = L.wreck.z + L.seaward.z * 260;
     const ship = new THREE.Group();
@@ -368,8 +409,59 @@ class Game {
     ship.add(light);
     this.scene.add(ship);
     this.shipLight = ship;
-    this.ui.log('Far out on the dark water, a light answers.');
-    setTimeout(() => { if (this.stats.alive) this.showEnding(); else this.rescued = false; }, 9000);
+  }
+
+  // ---------- saving ----------
+  loadGame(d) {
+    try {
+      applySave(this, d);
+      this.loaded = true;
+      this.ui.log(`Game loaded: day ${this.env.day}, ${this.env.clockString()}.`);
+    } catch (e) {
+      console.error('Could not load the save', e);
+      this.ui.notice('The save could not be loaded. Starting a new game.', true);
+    }
+  }
+
+  saveGame() {
+    if (!this.started || !this.stats.alive) return false;
+    const ok = writeSave(this);
+    this.saveTimer = AUTOSAVE_EVERY;
+    if (ok) {
+      this.saveData = readSave();
+      const el = document.getElementById('saved');
+      el.textContent = 'Game saved';
+      el.classList.add('show');
+      clearTimeout(this._savedFade);
+      this._savedFade = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+    return ok;
+  }
+
+  // Saves quietly when it is safe to: alive, awake and not mid-ending
+  autoSave() {
+    if (this.started && this.stats.alive && !this.sleeping && !this.ended) this.saveGame();
+  }
+
+  refreshSaveMenu() {
+    const play = document.getElementById('play');
+    const info = document.getElementById('save-info');
+    const newGame = document.getElementById('newgame');
+    const save = document.getElementById('savegame');
+    newGame.classList.remove('confirm');
+    newGame.textContent = 'New game';
+    const d = this.saveData;
+    if (!this.started) {
+      play.textContent = d ? 'Continue' : 'Begin';
+      newGame.classList.toggle('hidden', !d);
+      save.classList.add('hidden');
+    } else {
+      newGame.classList.remove('hidden');
+      save.classList.remove('hidden');
+    }
+    info.classList.toggle('hidden', !d);
+    if (d) info.textContent = describeSave(d);
+    document.getElementById('loadsave').classList.toggle('hidden', !d);
   }
 
   showEnding() {
@@ -454,6 +546,7 @@ class Game {
     this.inv.changed();
     document.getElementById('death-cause').textContent = `You ${this.stats.cause || 'died'}. You survived ${Math.max(0, Math.floor(this.env.totalHours - this.startHours))} hours, until day ${this.env.day}.`;
     document.getElementById('death').classList.remove('hidden');
+    this.refreshSaveMenu();
     this.input.unlock();
   }
 
@@ -901,7 +994,7 @@ class Game {
     this.player.sleeping = false;
     this.ui.showSleep(false);
     const hours = this.env.totalHours - this.sleepStart;
-    if (reason) this.ui.log(`${reason} (slept ${hours.toFixed(1)}h)`);
+    if (reason) { this.ui.log(`${reason} (slept ${hours.toFixed(1)}h)`); this.autoSave(); }
   }
 
   sleepQuality() {
@@ -1645,8 +1738,11 @@ class Game {
     const dt = Math.max(0, Math.min(this.timer.getDelta(), 0.05));
     const inp = this.input;
 
-    if (this.running) this.simulate(dt);
-    else if (!this.started) {
+    if (this.running) {
+      this.simulate(dt);
+      this.saveTimer = (this.saveTimer ?? AUTOSAVE_EVERY) - dt;
+      if (this.saveTimer <= 0) this.autoSave();
+    } else if (!this.started) {
       // Title screen: the world lives (wind, water, clouds) but time stands still
       this.env.update(dt, this.player.pos, 0);
       this.player.character.update?.(dt, { speed: 0, onGround: true });
