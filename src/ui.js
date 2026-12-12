@@ -366,7 +366,7 @@ export class UI {
     this.pageText = textFn || this.pageText;
     const info = this.journal?.() || { found: [], total: PAGES.length, objective: '' };
     if (id) this.journalPage = id;
-    if (!info.found.includes(this.journalPage)) this.journalPage = info.found[info.found.length - 1];
+    if (this.journalPage !== '__feats' && !info.found.includes(this.journalPage)) this.journalPage = info.found[info.found.length - 1];
     $('journal-objective').textContent = info.objective;
     $('journal-count').textContent = `${info.found.length} of ${info.total} pages`;
     const list = $('journal-list');
@@ -380,8 +380,36 @@ export class UI {
       b.onclick = () => this.toggleJournal(true, pg.id);
       list.appendChild(b);
     }
+    const feats = this.feats?.();
+    if (feats) {
+      const b = document.createElement('button');
+      b.textContent = `Feats (${feats.have.length}/${feats.all.length})`;
+      b.className = `feats-btn${this.journalPage === '__feats' ? ' active' : ''}`;
+      b.onclick = () => this.toggleJournal(true, '__feats');
+      list.appendChild(b);
+    }
     const page = $('journal-page');
     page.innerHTML = '';
+    if (this.journalPage === '__feats' && feats) {
+      const h = document.createElement('h3');
+      h.textContent = 'Feats';
+      const from = document.createElement('div');
+      from.className = 'from';
+      from.textContent = feats.records;
+      const grid = document.createElement('div');
+      grid.className = 'feats';
+      for (const f of feats.all) {
+        const d = document.createElement('div');
+        const got = feats.have.includes(f.id);
+        d.className = got ? 'got' : '';
+        d.innerHTML = '<b></b><span></span>';
+        d.firstChild.textContent = got ? f.name : '???';
+        d.lastChild.textContent = f.desc;
+        grid.appendChild(d);
+      }
+      page.append(h, from, grid);
+      return;
+    }
     const pg = PAGES.find((x) => x.id === this.journalPage);
     if (!pg) {
       page.innerHTML = '<p class="dim">You have found no pages yet.</p>';
@@ -434,6 +462,70 @@ export class UI {
     el.className = '';
     void el.offsetWidth; // restart the animation
     el.className = `show${head ? ' head' : ''}${kill ? ' kill' : ''}`;
+  }
+
+  // "+3 Branches" beside the crosshair; repeat pickups of the same thing add up
+  pickup(id, name, n) {
+    const box = $('pickups');
+    this._picks ??= {};
+    let p = this._picks[id];
+    if (!p || !p.el.isConnected) {
+      const el = document.createElement('div');
+      box.appendChild(el);
+      p = this._picks[id] = { el, n: 0 };
+      while (box.children.length > 4) box.firstChild.remove();
+    }
+    p.n += n;
+    p.el.textContent = `+${p.n} ${name}`;
+    p.el.className = '';
+    void p.el.offsetWidth;
+    p.el.className = p.n > n ? 'show bump' : 'show';
+    clearTimeout(p.timer);
+    p.timer = setTimeout(() => { p.el.remove(); delete this._picks[id]; }, 1600);
+  }
+
+  // Feat / task / record toasts under the compass
+  toast(title, sub = '', kind = 'feat') {
+    const box = $('toasts');
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    const b = document.createElement('b');
+    b.textContent = title;
+    el.appendChild(b);
+    if (sub) { const s = document.createElement('span'); s.textContent = sub; el.appendChild(s); }
+    box.appendChild(el);
+    while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => el.remove(), 4200);
+  }
+
+  dawnBanner(day, sub, rec) {
+    const el = $('dawn');
+    el.querySelector('.dawn-day').textContent = `Day ${day}`;
+    el.querySelector('.dawn-sub').textContent = sub;
+    el.querySelector('.dawn-rec').textContent = rec || '';
+    el.className = '';
+    void el.offsetWidth;
+    el.className = 'show';
+  }
+
+  renderTasks(tasks, streak) {
+    const html = tasks ? `<div class="tasks-head">Today${streak ? ` <span class="streak">streak ${streak}</span>` : ''}</div>` + tasks.list.map((t) =>
+      `<div class="task${t.done ? ' done' : ''}"><i></i>${t.text}${t.done || t.n === 1 ? '' : ` <span>${t.have}/${t.n}</span>`}</div>`).join('') : '';
+    if (html !== this._tasksHtml) {
+      this._tasksHtml = html;
+      $('tasks').innerHTML = html;
+      const j = $('journal-tasks');
+      if (j) j.innerHTML = tasks ? tasks.list.map((t) => `<div class="task${t.done ? ' done' : ''}"><i></i>${t.text}${t.done ? '' : ` (${t.have}/${t.n})`}</div>`).join('') : '';
+    }
+  }
+
+  // Wind-up ring around the crosshair: grows with the swing, glows when full
+  setCharge(v) {
+    const el = $('charge');
+    if (v <= 0) { if (this._charge !== 0) { el.className = ''; this._charge = 0; } return; }
+    this._charge = v;
+    el.style.setProperty('--c', v.toFixed(3));
+    el.className = v >= 1 ? 'on full' : 'on';
   }
 
   hurt(amount) { this.damageFlash = Math.min(1, this.damageFlash + amount / 25); }

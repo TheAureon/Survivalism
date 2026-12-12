@@ -15,6 +15,11 @@
 
   <div id="hud" class="hidden">
     <div id="crosshair"></div>
+    <div id="charge"></div>
+    <div id="pickups"></div>
+    <div id="tasks"></div>
+    <div id="toasts"></div>
+    <div id="dawn"><div class="dawn-day"></div><div class="dawn-sub"></div><div class="dawn-rec"></div></div>
     <div id="saved"></div>
     <div id="hitmarker"></div>
     <div id="prompt"></div>
@@ -76,6 +81,7 @@
         <button id="newgame" class="hidden">New game</button>
         <button data-panel="controls">Controls</button>
         <button data-panel="notes">Field notes</button>
+        <p class="records-info hidden" id="records-info"></p>
       </nav>
     </main>
     <aside class="title-panel" id="panel-controls">
@@ -117,6 +123,8 @@
         <div id="journal-list"></div>
         <div class="journal-obj-label">Now</div>
         <div id="journal-objective"></div>
+        <div class="journal-obj-label">Today's tasks</div>
+        <div id="journal-tasks"></div>
         <div class="journal-close">J or Esc to close</div>
       </div>
       <div id="journal-page"></div>
@@ -145,6 +153,7 @@
     <div class="card">
       <h1 class="red">YOU DIED</h1>
       <p id="death-cause"></p>
+      <div id="death-stats"></div>
       <button id="respawn">Respawn</button>
       <button id="loadsave" class="hidden">Load last save</button>
     </div>
