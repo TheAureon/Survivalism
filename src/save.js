@@ -47,6 +47,7 @@ function serialize(g) {
     stats: { ...Object.fromEntries(STAT_KEYS.map((k) => [k, g.stats[k]])), cond: { ...g.stats.cond } },
     inv: g.inv.serialize(),
     skill: g.skill,
+    chronicle: g.chron?.serialize(),
     startHours: g.startHours ?? g.env.totalHours,
     story: {
       journal: [...g.journal], signal: g.signal, rescued: g.rescued,
@@ -80,6 +81,7 @@ export function applySave(g, d) {
   for (const k of STAT_KEYS) if (d.stats[k] != null) g.stats[k] = d.stats[k];
   Object.assign(g.stats.cond, d.stats.cond);
   g.skill = d.skill || 0;
+  g.chron?.restore(d.chronicle);
   g.startHours = d.startHours;
   g.inv.restore(d.inv);
   const p = g.player;

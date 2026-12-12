@@ -21,6 +21,8 @@ import { Sound } from './audio.js';
 import { mulberry32 } from './noise.js';
 import { Lore, PAGES, BEACON_WOOD } from './world/lore.js';
 import { readSave, writeSave, deleteSave, applySave, describeSave } from './save.js';
+import { Juice } from './juice.js';
+import { Chronicle, FEATS } from './chronicle.js';
 
 const AUTOSAVE_EVERY = 90; // real seconds
 
@@ -110,6 +112,8 @@ class Game {
     this.setupStory();
     this.wearDefaultHat();
     this.sound = new Sound();
+    this.juice = new Juice(this.scene, this.camera);
+    this.setupChronicle();
     const uiChange = this.inv.onChange;
     this.inv.onChange = () => { uiChange(); this.updateHeld(); this.updateOutfit(); };
     this.crafting = null;
@@ -349,6 +353,7 @@ class Game {
     if (!this.journal.includes(n.id)) this.journal.push(n.id);
     this.sound.pickup();
     this.ui.log(`Journal page found (${this.journal.length}/${PAGES.length}). [J] to read.`);
+    this.chron.event('page', n.id, 1, { all: this.journal.length >= PAGES.length });
     this.openJournal(n.id);
   }
 
@@ -390,6 +395,7 @@ class Game {
   rescue() {
     this.rescued = true;
     this.showShip();
+    this.chron.rescued(this.env.day);
     this.ui.log('Far out on the dark water, a light answers.');
     setTimeout(() => { if (this.stats.alive) this.showEnding(); else this.rescued = false; }, 9000);
   }
@@ -461,6 +467,10 @@ class Game {
     }
     info.classList.toggle('hidden', !d);
     if (d) info.textContent = describeSave(d);
+    const ri = document.getElementById('records-info');
+    const any = this.chron.records.lives || this.chron.featCount;
+    ri.classList.toggle('hidden', !any);
+    if (any) ri.textContent = this.chron.summary();
     document.getElementById('loadsave').classList.toggle('hidden', !d);
   }
 
@@ -545,6 +555,12 @@ class Game {
     this.inv.equip.head = hat;
     this.inv.changed();
     document.getElementById('death-cause').textContent = `You ${this.stats.cause || 'died'}. You survived ${Math.max(0, Math.floor(this.env.totalHours - this.startHours))} hours, until day ${this.env.day}.`;
+    const L = this.chron.endLife();
+    const rec = L.recordNights ? '<div class="rec">New record: longest life</div>' : '';
+    const short = !L.recordNights && L.best > L.nights ? `<div class="dim">${L.best - L.nights} more night${L.best - L.nights === 1 ? '' : 's'} would have beaten your best (${L.best}).</div>` : '';
+    document.getElementById('death-stats').innerHTML =
+      `${rec}<div>Nights survived: <b>${L.nights}</b>  ·  Kills: <b>${L.kills}</b>  ·  Trees felled: <b>${L.felled}</b>  ·  Crafted: <b>${L.crafted}</b></div>${short}` +
+      `<div class="dim">${this.chron.summary()}  ·  Lives: ${L.lives}. Your skill and feats carry over.</div>`;
     document.getElementById('death').classList.remove('hidden');
     this.refreshSaveMenu();
     this.input.unlock();
@@ -635,7 +651,59 @@ class Game {
   gain(id, n) {
     if (n <= 0) return;
     this.inv.add(id, n);
-    this.ui.log(`+${n} ${ITEMS[id].name}`);
+    this.ui.pickup(id, ITEMS[id].name, n);
+    // Gathering quickly climbs the pickup pitch
+    const now = performance.now();
+    this.pickStep = now - (this.lastPick || 0) < 1400 ? (this.pickStep || 0) + 1 : 0;
+    this.lastPick = now;
+    this.sound.pickupSeq(this.pickStep);
+    this.chron.event('gain', id, n);
+  }
+
+  // ---------- chronicle: records, feats, daily tasks ----------
+  setupChronicle() {
+    const c = (this.chron = new Chronicle());
+    c.has = (what) => {
+      if (what === 'axe') return this.inv.count('axe') > 0;
+      if (what === 'blade') return !!this.findTool('blade');
+      if (what === 'fire') return this.campfires.some((f) => f !== this.beacon && f.lit) || this.inv.count('bow_drill') > 0;
+      return true;
+    };
+    c.onFeat = (f, n, total) => {
+      this.ui.toast(f.name, `${f.desc}  ·  feat ${n}/${total}`, 'feat');
+      this.sound.feat();
+    };
+    c.onTask = (t) => {
+      this.skill += (1 - this.skill) * 0.012;
+      this.ui.toast('Task done', `${t.text}  ·  +skill`, 'task');
+      this.sound.task();
+    };
+    c.onAllTasks = (streak) => {
+      this.skill += (1 - this.skill) * 0.02;
+      this.ui.toast(`All of today's tasks done`, `Daily streak: ${streak} day${streak === 1 ? '' : 's'}${streak >= c.records.bestStreak && streak > 1 ? ' (best yet!)' : ''}`, 'record');
+      this.sound.allTasks();
+    };
+    c.onRecord = (kind, n) => {
+      if (kind === 'kills') this.ui.toast('New record', `${n} kills in one life`, 'record');
+      this.sound.record();
+    };
+    this.ui.feats = () => ({ all: FEATS, have: Object.keys(c.records.feats), records: c.summary() });
+  }
+
+  // Dawn: a banner for every night you live through
+  announceDawn(d) {
+    const sub = `You survived the night  ·  ${d.nights} night${d.nights === 1 ? '' : 's'} this life  ·  best ${d.best}`;
+    this.ui.dawnBanner(this.env.day, sub, d.record ? 'New record' : d.streak > 1 ? `Task streak: ${d.streak} days` : '');
+    if (d.record) { this.sound.record(); this.juice.shake(0.15); } else this.sound.dawn();
+  }
+
+  // Where a swing meets a tree, rock or bush (for particles)
+  vegHitPoint(o) {
+    const p = this.player.pos;
+    const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1;
+    const r = Math.max(o.radius, 0.25);
+    const y = o.kind === 'rock' || o.kind === 'bush' ? o.y + Math.max(0.3, o.scale * 0.5) : p.y + 1.2;
+    return new THREE.Vector3(o.x + (dx / d) * r, y, o.z + (dz / d) * r);
   }
 
   // Wear down a specific tool instance; it breaks at zero condition
@@ -832,6 +900,7 @@ class Game {
       wearTools();
       this.skill += (1 - this.skill) * 0.01;
       this.sound.mine();
+      this.juice.shake(0.12);
       const what = Object.entries(lost).map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ');
       const msg = r.out === 'flake'
         ? `Failed: the stone shattered into useless chips (${what} lost). Try again with another stone.`
@@ -848,6 +917,8 @@ class Game {
     if (!this.inv.store(made)) this.inv.onOverflow(made);
     this.skill += (1 - this.skill) * 0.025;
     this.sound.craft();
+    if (quality > 0.9 && ITEMS[r.out].durability) this.sound.chime([7, 12], { base: 523.25, step: 0.08, gain: 0.06 });
+    this.chron.event('craft', r.out);
     const q = ITEMS[r.out].durability ? ` (${quality > 0.9 ? 'fine' : quality > 0.72 ? 'decent' : 'crude'} work)` : '';
     this.ui.notice(`Crafted ${ITEMS[r.out].name}${q}`);
     this.ui.log(`Crafted ${ITEMS[r.out].name}${q}`);
@@ -1086,6 +1157,7 @@ class Game {
           inv.remove('wood', k);
           fire.addFuel(k * 0.75);
           this.sound.chop();
+          this.chron.event('fuel', null, k);
         };
       }
       if (!fire.lit && n >= BEACON_WOOD) {
@@ -1102,6 +1174,8 @@ class Game {
           inv.remove('wood');
           fire.addFuel(1.2);
           this.sound.chop();
+          if (fire.lit) this.juice.burst(new THREE.Vector3(fire.x, fire.y + 0.3, fire.z), 'ember', 8, { speed: 0.8, up: 2.5, size: 0.025, life: 1, gravity: -1 });
+          this.chron.event('fuel');
         };
       } else lines.push(fire.lit ? `Fire: ${fire.fuel.toFixed(1)}h of fuel` : fire.fuel > 0.05 ? 'The fire is laid but not lit' : 'The fire is out — bring wood');
       const state = fire.meatState;
@@ -1129,6 +1203,7 @@ class Game {
           fire.boiling = null;
           this.inv.changed();
           this.sound.pickup();
+          this.chron.event('boil');
         };
       } else if (fire.lit && inv.count('raw_meat') && fire.cooking.length < 4) {
         lines.push(`[F] Put meat on the spit${state ? ` (cooking ${Math.round(fire.cookProgress * 100)}%)` : ''}`);
@@ -1157,12 +1232,11 @@ class Game {
       action = () => {
         this.veg.remove(target, 400);
         this.gain(target.resource, target.amount);
-        this.sound.pickup();
       };
     } else if (target && target.kind === 'bush' && target.berries?.ready) {
       prompt = '[E] Pick berries';
       action = () => {
-        if (this.veg.pickBerries(target)) { this.gain('berries', 4 + Math.floor(Math.random() * 4)); this.sound.pickup(); }
+        if (this.veg.pickBerries(target)) this.gain('berries', 4 + Math.floor(Math.random() * 4));
       };
     } else if (this.canDrink()) {
       const skins = this.waterskins().filter((w) => w.water < ITEMS.waterskin.capacity);
@@ -1260,10 +1334,14 @@ class Game {
     if (this.charge) {
       this.charge.t += dt;
       if (this.charge.t > this.charge.wind) st.stamina = Math.max(0, st.stamina - 1.5 * dt); // holding a raised weapon tires you
+      const c = Math.min(1, this.charge.t / this.charge.wind);
+      if (c >= 1 && !this.charge.ready) { this.charge.ready = true; this.sound.ready(); }
+      this.ui.setCharge(c);
       if (!inp.mouse.left) {
         const power = 0.35 + 0.65 * Math.min(1, this.charge.t / this.charge.wind);
         const w = this.weaponWeight();
         this.charge = null;
+        this.ui.setCharge(0);
         this.attackPower = power;
         this.attackTimer = 0.35;
         this.attackApplied = false;
@@ -1276,6 +1354,7 @@ class Game {
   }
 
   animateAttack(dt) {
+    if (!this.charge) this.ui.setCharge(0);
     let shown = this.attackTimer;
     if (this.attackTimer > 0) {
       this.attackTimer += dt / (0.35 + this.weaponWeight() * 0.12);
@@ -1306,23 +1385,39 @@ class Game {
     const o = this.findTarget();
     if (!o) return;
     const work = weak * (0.5 + 0.5 * power);
-    if (o.pickup) { this.veg.remove(o, 400); this.gain(o.resource, o.amount); this.sound.pickup(); return; }
+    if (o.pickup) { this.veg.remove(o, 400); this.gain(o.resource, o.amount); return; }
+    const at = this.vegHitPoint(o);
+    const J = this.juice;
     if (o.kind === 'rock') {
       this.sound.mine();
-      if (rockDmg < 0.5) return this.hint('rock', 'You need a pickaxe to break rock. Look for loose stones on the ground.');
+      J.burst(at, 'stone', rockDmg < 0.5 ? 3 : 8, { speed: 3.5, size: 0.04, life: 0.5 });
+      if (rockDmg < 0.5) { J.shake(0.08); return this.hint('rock', 'You need a pickaxe to break rock. Look for loose stones on the ground.'); }
+      J.shake(0.1 + 0.12 * power);
       this.wearTool(tool);
       o.hp -= rockDmg * work;
       if (Math.random() < 0.5 * rockDmg) this.gain('stone', 1);
-      if (o.hp <= 0) { this.veg.remove(o, 1200); this.gain('stone', 2 + Math.floor(o.scale * 2)); }
+      if (o.hp <= 0) {
+        this.veg.remove(o, 1200);
+        this.gain('stone', 2 + Math.floor(o.scale * 2));
+        this.sound.rockBreak();
+        J.burst(at, 'stone', 22, { speed: 4.5, up: 3.5, size: 0.08, life: 1.1 });
+        J.burst(at, 'dust', 14, { speed: 2, up: 1.5, size: 0.12, life: 1.2, gravity: 2 });
+        J.shake(0.35);
+        J.stop(0.05);
+      }
     } else if (o.kind === 'bush') {
       this.sound.chop();
+      J.burst(at, 'leaf', 7, { speed: 2, up: 2, size: 0.05, life: 0.9, gravity: 4 });
       o.hp -= 1;
       this.gain('fiber', ITEMS[tool]?.blade ? 2 : 1);
       if (tool !== 'none') this.wearTool(tool, 0.5);
       if (o.hp <= 0) this.veg.remove(o, 400);
     } else {
       this.sound.chop();
-      if (treeDmg < 0.5) return this.hint('tree', "You can't fell a tree with that. Craft a stone axe; gather fallen sticks for now.");
+      J.burst(at, 'wood', treeDmg < 0.5 ? 2 : 6 + Math.round(power * 6), { speed: 3, size: 0.045, life: 0.7 });
+      if (treeDmg < 0.5) { J.shake(0.06); return this.hint('tree', "You can't fell a tree with that. Craft a stone axe; gather fallen sticks for now."); }
+      J.shake(0.08 + 0.14 * power);
+      if (power > 0.9) J.kick(-1.2);
       this.wearTool(tool);
       o.hp -= treeDmg * work;
       if (Math.random() < 0.2) this.gain('wood', 1);
@@ -1330,16 +1425,35 @@ class Game {
         this.veg.remove(o, 1500);
         this.gain('wood', 4 + Math.floor(Math.random() * 3 + o.scale * 2));
         this.sound.treeFall();
+        J.burst(at, 'leaf', 30, { speed: 3, up: 4, size: 0.07, life: 1.8, gravity: 2.5, spread: 1.6 });
+        J.burst(at, 'wood', 14, { speed: 4, up: 3, size: 0.06, life: 1.1 });
+        J.shake(0.5);
+        J.kick(2.5);
+        this.chron.event('fell');
       }
     }
   }
 
   // Wound an animal and tell the player what happened
-  strike(a, zone, dmg, sharp) {
+  strike(a, zone, dmg, sharp, thrown = false) {
     const killed = this.wildlife.wound(a, dmg, zone, { sharp });
     this.sound.hitFlesh();
     this.ui.hitMarker(zone === 'head', killed);
     a.lastHitByPlayer = this.env.totalHours;
+    const J = this.juice;
+    const at = new THREE.Vector3(a.pos.x, a.pos.y + (zone === 'head' ? 0.95 : zone === 'legs' ? 0.35 : 0.7), a.pos.z);
+    J.burst(at, 'blood', killed ? 18 : sharp ? 9 : 5, { speed: 2.4, up: 2, size: 0.045, life: 0.8 });
+    if (killed) {
+      this.sound.kill(zone === 'head');
+      J.stop(0.09);
+      J.shake(0.35);
+      J.kick(-4);
+      this.chron.event('kill', a.kind, 1, { head: zone === 'head', thrown });
+    } else {
+      if (zone === 'head') this.sound.headHit();
+      J.stop(0.035 + Math.min(0.04, dmg / 800));
+      J.shake(0.12 + Math.min(0.2, dmg / 120));
+    }
     if (killed) this.ui.log(`You killed the ${a.kind}${zone === 'head' ? ' with a blow to the head' : ''}. [E] to butcher it.`);
     else if (zone === 'legs' && a.crippled) this.hint('cripple', `You wounded its leg — the ${a.kind} is limping.`, 2);
     else if (a.bleed > 0.25 && a.kind === 'deer') this.hint('trail', 'The deer is bleeding badly. Follow the blood trail.', 4);
@@ -1375,7 +1489,7 @@ class Game {
       const hit = this.wildlife.rayHit(pr.pos, dir, step);
       if (hit) {
         const dmg = pr.spec.dmg * Math.min(1, pr.vel.length() / pr.spec.speed);
-        this.strike(hit.a, hit.zone, dmg, pr.spec.sharp);
+        this.strike(hit.a, hit.zone, dmg, pr.spec.sharp, true);
         if (ITEMS[pr.item.id].durability) this.wearItem(pr.item, 2, true);
         stop = pr.pos.clone().addScaledVector(dir, hit.t);
       } else {
@@ -1413,12 +1527,17 @@ class Game {
         this.wearItem(held, 2);
         st.stamina = Math.max(0, st.stamina - 6);
         this.strike(a, 'body', 40, true);
+        this.chron.event('impale');
+        this.juice.shake(0.4);
         this.ui.log(`The wolf ran onto your braced spear!`);
         return;
       }
       const absorb = held ? 0.25 : 0.55;
       st.stamina -= 14;
       this.sound.block();
+      this.juice.shake(0.22);
+      this.juice.burst(new THREE.Vector3(a.pos.x, a.pos.y + 0.8, a.pos.z), 'ember', 6, { speed: 2.5, size: 0.03, life: 0.35 });
+      if (st.stamina > 0) this.chron.event('block');
       if (held) this.wearItem(held, 1);
       if (st.stamina > 0) {
         a.stagger = 0.6;
@@ -1436,6 +1555,8 @@ class Game {
     else if (msg) this.hint('bite', msg, 1);
     this.ui.hurt(dmg);
     this.sound.hurt();
+    this.juice.shake(0.25 + dmg / 40);
+    this.juice.kick(3);
     this.cancelCraft('You are attacked!');
     this.charge = null;
     if (this.sleeping) this.endSleep('You are attacked!');
@@ -1571,6 +1692,9 @@ class Game {
     }
     this.skill += (1 - this.skill) * 0.03;
     this.sound.craft();
+    this.juice.burst(new THREE.Vector3(s.x, s.y + 0.3, s.z), 'dust', 18, { speed: 2.5, up: 1.2, size: 0.12, life: 1.2, gravity: 2, spread: 1.5 });
+    this.juice.shake(0.15);
+    this.chron.event('build', s.kind);
   }
 
   // ---------- fire starting ----------
@@ -1588,7 +1712,8 @@ class Game {
     if (fire.fuel <= 0.05) return this.hint('fire', 'There is no wood in the fire ring. Add wood first [E].');
     if (this.inv.handsId === 'torch') {
       fire.ignite();
-      this.sound.chop();
+      this.sound.fireCatch();
+      this.juice.burst(new THREE.Vector3(fire.x, fire.y + 0.3, fire.z), 'ember', 16, { speed: 1.2, up: 3, size: 0.03, life: 1.2, gravity: -1 });
       return this.ui.log('You light the fire from your torch.');
     }
     const drill = this.findTool('bow_drill');
@@ -1604,7 +1729,9 @@ class Game {
     this.stats.stamina = Math.max(0, this.stats.stamina - 15);
     if (Math.random() < chance && c.fire.ignite()) {
       this.skill += (1 - this.skill) * 0.02;
-      this.sound.chop();
+      this.sound.fireCatch();
+      this.juice.burst(new THREE.Vector3(c.fire.x, c.fire.y + 0.3, c.fire.z), 'ember', 24, { speed: 1.4, up: 3, size: 0.03, life: 1.4, gravity: -1 });
+      this.chron.event('ignite');
       this.ui.log('The ember catches the tinder — the fire is lit.');
     } else {
       this.skill += (1 - this.skill) * 0.008;
@@ -1722,6 +1849,7 @@ class Game {
     for (const m of this.inv.tick(this.env.totalHours)) this.ui.log(m);
     this.groundTimer = (this.groundTimer || 0) - dt;
     if (this.groundTimer <= 0) { this.groundTimer = 3; this.tickGround(); }
+    this.updateChronicle(dt);
     if (!this.stats.alive) this.die();
 
     this.weather.update(dt, gh, this.camera, !!shelter);
@@ -1732,6 +1860,26 @@ class Game {
     this.env.update(dt, p, gameDt);
   }
 
+  updateChronicle(dt) {
+    const c = this.chron;
+    const d = c.tick(this.env.totalHours);
+    if (d && this.stats.alive) this.pendingDawn = d;
+    if (this.pendingDawn && !this.sleeping) { this.announceDawn(this.pendingDawn); this.pendingDawn = null; }
+    // Distance walked counts for the explore task
+    if (this.player.onGround && !this.player.swimming && !this.sleeping) {
+      this.walkAcc = (this.walkAcc || 0) + this.player.speed * dt;
+      if (this.walkAcc >= 5) { c.event('walk', null, Math.floor(this.walkAcc)); this.walkAcc -= Math.floor(this.walkAcc); }
+    }
+    if (this.stats.alive && c.health(this.stats.health)) this.ui.toast('Close call', 'You pulled through.', 'close');
+    // Heartbeat when badly hurt
+    if (this.stats.alive && this.stats.health < 25) {
+      this.beatT = (this.beatT || 0) - dt;
+      if (this.beatT <= 0) { this.beatT = 0.6 + this.stats.health / 40; this.sound.heartbeat(); }
+    }
+    this.tasksT = (this.tasksT || 0) - dt;
+    if (this.tasksT <= 0) { this.tasksT = 0.4; this.ui.renderTasks(c.tasks, c.streak); }
+  }
+
   loop(time) {
     requestAnimationFrame(this.loop);
     this.timer.update(time);
@@ -1739,7 +1887,7 @@ class Game {
     const inp = this.input;
 
     if (this.running) {
-      this.simulate(dt);
+      this.simulate(dt * this.juice.timeScale(dt));
       this.saveTimer = (this.saveTimer ?? AUTOSAVE_EVERY) - dt;
       if (this.saveTimer <= 0) this.autoSave();
     } else if (!this.started) {
@@ -1766,6 +1914,8 @@ class Game {
     this.refreshTimer -= dt;
     if (this.refreshTimer <= 0) { this.refreshTimer = 2; if (!this.ui.inventoryOpen) this.ui.refresh(); }
 
+    this.juice.update(dt, (x, z) => this.terrain.heightAt(x, z));
+    if (this.running) this.juice.applyCamera(dt, this.player.sprinting);
     this.renderer.render(this.scene, this.camera);
     inp.endFrame();
   }

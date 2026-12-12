@@ -117,6 +117,56 @@ export class Sound {
   drink() { for (let i = 0; i < 3; i++) setTimeout(() => this.tone({ f0: 500, f1: 300, dur: 0.12, gain: 0.12 }), i * 200); }
   treeFall() { this.tone({ f0: 120, f1: 40, dur: 1.2, gain: 0.3, attack: 0.2 }); this.burst({ freq: 400, q: 0.5, dur: 1.2, gain: 0.2, attack: 0.3 }); }
 
+  // ---------- feedback stings ----------
+  note(freq, { dur = 0.3, gain = 0.1, type = 'triangle', delay = 0 } = {}) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  chime(semis, { base = 523.25, step = 0.09, gain = 0.09, dur = 0.5, type = 'triangle' } = {}) {
+    semis.forEach((s, i) => this.note(base * 2 ** (s / 12), { dur, gain, type, delay: i * step }));
+  }
+
+  // Pickups climb in pitch when you gather quickly
+  pickupSeq(step) {
+    const f = 620 * 2 ** (Math.min(step, 10) * 2 / 12);
+    this.tone({ f0: f, f1: f * 1.4, dur: 0.1, gain: 0.11, type: 'triangle' });
+  }
+
+  // A full wind-up: a soft tick so you can release on time
+  ready() { this.note(1180, { dur: 0.08, gain: 0.05, type: 'sine' }); }
+
+  kill(head) {
+    this.tone({ f0: 140, f1: 45, dur: 0.45, gain: 0.4, type: 'sine' });
+    this.burst({ freq: 180, q: 0.7, dur: 0.3, gain: 0.3 });
+    if (head) this.burst({ freq: 2400, q: 1.4, dur: 0.07, gain: 0.3 });
+    this.chime([0, 7], { base: 196, step: 0.12, gain: 0.07, dur: 0.6, type: 'sine' });
+  }
+
+  headHit() { this.burst({ freq: 2200, q: 1.6, dur: 0.06, gain: 0.25 }); this.tone({ f0: 320, f1: 160, dur: 0.12, gain: 0.18, type: 'square' }); }
+  rockBreak() { this.burst({ freq: 700, q: 0.6, dur: 0.45, gain: 0.35 }); this.tone({ f0: 160, f1: 60, dur: 0.35, gain: 0.25 }); }
+  task() { this.chime([0, 4, 7], { base: 659.25, step: 0.07, gain: 0.07, dur: 0.35 }); }
+  feat() { this.chime([0, 4, 7, 12], { base: 523.25, step: 0.1, gain: 0.09, dur: 0.7 }); }
+  allTasks() { this.chime([0, 4, 7, 12, 16], { base: 523.25, step: 0.08, gain: 0.08, dur: 0.6 }); }
+  dawn() { this.chime([0, 7, 12, 16, 19], { base: 392, step: 0.22, gain: 0.06, dur: 1.4, type: 'sine' }); }
+  record() { this.chime([0, 4, 7, 12, 7, 12, 16], { base: 523.25, step: 0.09, gain: 0.09, dur: 0.6, type: 'square' }); }
+  fireCatch() { this.burst({ freq: 600, q: 0.5, dur: 0.8, gain: 0.3, attack: 0.15 }); this.chime([0, 7], { base: 330, step: 0.15, gain: 0.06, dur: 0.8, type: 'sine' }); }
+  heartbeat() {
+    this.tone({ f0: 70, f1: 45, dur: 0.14, gain: 0.35, type: 'sine' });
+    setTimeout(() => this.tone({ f0: 62, f1: 40, dur: 0.16, gain: 0.25, type: 'sine' }), 170);
+  }
+
   bird() {
     const base = 2500 + Math.random() * 1800;
     const n = 2 + Math.floor(Math.random() * 4);

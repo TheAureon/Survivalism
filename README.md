@@ -66,6 +66,15 @@ Press J to read the pages you have found. The journal also shows what to do next
 - Everything is kept: the survivor's health, conditions, skill and inventory (with pack contents and quick slots), the time and weather, fires and their fuel, food on the spit, shelters, building sites, items on the ground, felled trees and picked bushes, animals and carcasses, and the story so far.
 - Saves live in the browser's local storage, one save per browser. Clearing site data deletes it.
 
+## Records, feats and daily tasks
+- **Daily tasks.** Each dawn sets three small tasks (gather branches, craft, fell trees, cook, walk the island…), shown top-left and in the journal. Each one finished gives a little crafting skill; finish all three for a bonus and to grow your **daily streak**.
+- **Dawn.** Every night you live through ends with a "Day N" banner that counts the nights of this life against your best.
+- **Feats.** 26 milestones, from knapping your first flake to being rescued. Open them from the journal (J). They are kept across deaths and new games.
+- **Records.** Longest life (in nights), most kills in one life, best task streak and rescues are kept in their own browser storage key (`landfall-records`), so erasing the save doesn't wipe them. The death screen shows how close you came.
+
+## Game feel
+Hits land with a short hit-stop, camera shake and an FOV punch; chopping throws wood chips, picks strike sparks, blows draw blood, felled trees shower leaves. A ring around the crosshair fills while you wind up and ticks when the swing is fully charged. Quick pickups stack ("+5 Branches") and climb in pitch, and your heartbeat sounds when you're badly hurt. Tunables are in `JUICE` in `src/juice.js`.
+
 ## Survival mechanics
 The game aims for realistic survival rather than an arcade health bar.
 
@@ -143,6 +152,8 @@ Crafting works from real materials and tools, and it takes time.
 src/
   main.js              game loop, interaction, combat, sleep, wiring
   save.js              save games: serialize the game state to local storage and back
+  juice.js             camera shake, hit-stop, FOV kicks and particle bursts
+  chronicle.js         records, feats and daily tasks with a streak
   noise.js             seeded RNG, simplex and tileable noise
   input.js             keyboard/mouse with pointer lock
   items.js             items, recipes, tool stats, grid containers and inventory (instances, stacks, equipment)
