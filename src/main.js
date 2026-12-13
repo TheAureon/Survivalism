@@ -12,6 +12,7 @@ import { Grade } from './world/grade.js';
 import { TitleScene } from './world/titlescene.js';
 
 const TITLE_TIME = 0.712; // the title screen is always shown in the golden hour
+const TITLE_SHOT = new URLSearchParams(location.search).get('shot') || 'shore'; // shore, camp or orbit
 import { Player } from './entities/player.js';
 import { Wildlife } from './entities/animals.js';
 import { Input } from './input.js';
@@ -330,7 +331,7 @@ class Game {
   enterTitleLook() {
     const W = this.weather;
     this.titleReal = { time: this.env.time, cur: { ...W.cur } };
-    this.env.time = TITLE_TIME;
+    this.env.time = this.titleShotTime();
     Object.assign(W.cur, { cloud: 0.3, rain: 0, wind: 2, fog: 0.8, sun: 1 });
     this.env.envTimer = 0;
     this.titleScene = new TitleScene(this.scene);
@@ -345,10 +346,51 @@ class Game {
     this.titleScene.visible = false;
   }
 
-  // Slow cinematic drift around the survivor, looking into the low sun
+  // Golden hour, morning or evening, whichever puts the low sun where the shot looks
+  titleShotTime() {
+    if (TITLE_SHOT !== 'shore') return TITLE_TIME;
+    // Evening sun sits toward -x, morning sun toward +x
+    return this.lore.seaward.x < 0 ? 0.716 : 0.284;
+  }
+
   updateTitleCamera(dt) {
+    if (TITLE_SHOT === 'orbit') return this.titleOrbit(dt);
+    this.titleTime += dt;
+    const t = this.titleTime, L = this.lore, cam = this.camera;
+    const sp = this.loaded ? this.player.pos : this.spawnPoint;
+    const H = (x, z) => Math.max(this.terrain.heightAt(x, z), WATER_LEVEL);
+    // The player update doesn't run here, so stand the survivor in place
+    this.player.character.root.position.set(sp.x, this.terrain.heightAt(sp.x, sp.z), sp.z);
+    let focus;
+    if (TITLE_SHOT === 'shore') {
+      // Low on the sand behind the survivor, out past the wreck to the sun on the water
+      const s = L.seaward, a = L.along;
+      const back = 7 + Math.sin(t * 0.03) * 1.2, side = 3 + Math.sin(t * 0.017) * 1.5;
+      const x = sp.x - s.x * back - a.x * side, z = sp.z - s.z * back - a.z * side;
+      cam.position.set(x, H(x, z) + 1.9 + Math.sin(t * 0.05) * 0.15, z);
+      // Aim beyond the survivor, then pan so they stand right of the title text
+      cam.lookAt(sp.x + s.x * 80 + a.x * side * 0.4, 4, sp.z + s.z * 80 + a.z * side * 0.4);
+      cam.rotateY(0.2);
+      const yaw = Math.atan2(s.x, s.z);
+      this.player.character.root.rotation.y = yaw;
+      focus = sp;
+    } else {
+      // The old camp: Marlow's lean-to and cold fire ring among the trees
+      const C = L.camp, a = 0.8 + Math.sin(t * 0.025) * 0.35, r = 9;
+      const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
+      cam.position.set(x, H(x, z) + 2.2, z);
+      cam.lookAt(C.x, C.y + 1.0, C.z);
+      cam.rotateY(0.34);
+      focus = C;
+    }
+    this.titleScene.update(dt, focus, this.terrain.heightAt(focus.x, focus.z), cam);
+  }
+
+  // Slow cinematic drift around the survivor, looking into the low sun
+  titleOrbit(dt) {
     this.titleTime += dt;
     const sp = this.loaded ? this.player.pos : this.spawnPoint;
+    this.player.character.root.position.set(sp.x, this.terrain.heightAt(sp.x, sp.z), sp.z);
     const t = this.titleTime;
     const sun = this.env.sunDir;
     const ang = Math.atan2(-sun.z, -sun.x) + 0.35 + Math.sin(t * 0.021) * 0.3;
