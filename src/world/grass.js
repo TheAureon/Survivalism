@@ -66,13 +66,18 @@ const fragmentShader = /* glsl */`
   varying vec3 vNormal;
 
   void main() {
-    vec3 base = mix(vec3(0.05, 0.09, 0.02), vec3(0.20, 0.30, 0.07), vY);
-    base = mix(base, vec3(0.30, 0.30, 0.10), vVar * vY * 0.6);
-    float ndl = max(dot(vNormal, uLightDir), 0.0) * 0.7 + 0.3;
+    // Albedo close to the ground's grass texture; tips are lighter and some
+    // blades are drier
+    vec3 base = mix(vec3(0.04, 0.075, 0.025), vec3(0.12, 0.25, 0.06), vY);
+    base = mix(base, vec3(0.24, 0.24, 0.1), vVar * vY * 0.45);
+    float ndl = max(dot(vNormal, uLightDir), 0.0) * 0.75 + 0.25;
     // Translucency when looking toward the light
     vec3 viewDir = normalize(vWorld - uCam);
     float sss = pow(max(dot(viewDir, uLightDir), 0.0), 4.0) * vY * 0.6;
-    vec3 col = base * (uLightColor * (ndl + sss) + uAmbient * 1.6);
+    // Lambert like the rest of the scene: light / PI, with the blade's
+    // lower part sitting in the shade of the others
+    float occl = mix(0.45, 1.0, vY);
+    vec3 col = base * (uLightColor * (ndl + sss) + uAmbient) * occl;
     float d = length(vWorld - uCam);
     float f = 1.0 - exp(-fogDensity * fogDensity * d * d);
     col = mix(col, fogColor, f);
@@ -150,9 +155,13 @@ export class Grass {
     u.uCenter.value.copy(camera.position);
     u.uCam.value.copy(camera.position);
     u.uLightDir.value.copy(env.lightDir);
-    u.uLightColor.value.copy(env.lightColor).multiplyScalar(env.sun.intensity * 0.45);
-    u.uAmbient.value.copy(env.ambientColor);
+    u.uLightColor.value.copy(env.lightColor).multiplyScalar(env.sun.intensity / Math.PI);
+    // Hemisphere fill plus a share of the sky light the ground gets from the environment map
+    u.uAmbient.value.copy(env.ambientColor).multiplyScalar(1.15 / Math.PI)
+      .add(_sky.copy(env.hemi.color).multiplyScalar((scene.environmentIntensity || 0) * 1.2));
     u.fogColor.value.copy(scene.fog.color);
     u.fogDensity.value = scene.fog.density;
   }
 }
+
+const _sky = new THREE.Color();

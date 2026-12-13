@@ -127,7 +127,7 @@ export class Terrain {
           float slope = 1.0 - normalize(vWNorm).y;
           float h = vWPos.y + (macro2.g - 0.5) * 1.5;
 
-          vec3 cGrass = tri(tGrass, uv) * mix(vec3(0.8, 1.0, 0.75), vec3(1.1, 1.05, 0.8), macro.r);
+          vec3 cGrass = tri(tGrass, uv) * mix(vec3(0.86, 1.0, 0.68), vec3(1.12, 1.04, 0.74), macro.r);
           vec3 cDirt = tri(tDirt, uv);
           vec3 cRock = tri(tRock, vWPos.xz * 0.09 + vec2(0.0, vWPos.y * 0.09));
           vec3 cSand = tri(tSand, uv * 0.7);

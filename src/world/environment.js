@@ -18,9 +18,9 @@ export class Environment {
     this.sky = new Sky();
     this.sky.scale.setScalar(4000);
     const u = this.sky.material.uniforms;
-    u.turbidity.value = 4;
-    u.rayleigh.value = 1.6;
-    u.mieCoefficient.value = 0.004;
+    u.turbidity.value = 3;
+    u.rayleigh.value = 2.2;
+    u.mieCoefficient.value = 0.0025;
     u.mieDirectionalG.value = 0.85;
     u.cloudCoverage.value = 0.45;
     u.cloudDensity.value = 0.5;
@@ -79,7 +79,7 @@ export class Environment {
     this.sun.shadow.normalBias = 0.04;
     scene.add(this.sun, this.sun.target);
 
-    this.hemi = new THREE.HemisphereLight(0xbfd8ff, 0x4a3f2a, 0.5);
+    this.hemi = new THREE.HemisphereLight(0xa9c8ff, 0x5a4a30, 0.6);
     scene.add(this.hemi);
 
     scene.fog = new THREE.FogExp2(0xaac4dd, 0.0022);
@@ -88,6 +88,8 @@ export class Environment {
     this.lightDir = new THREE.Vector3(); // direction of the active shadow-casting light
     this.lightColor = new THREE.Color();
     this.ambientColor = new THREE.Color();
+    // Colour grade for the final image, read by Grade each frame
+    this.grade = { tint: new THREE.Color(1, 1, 1), shadow: new THREE.Color(), high: new THREE.Color(), sat: 1.1, contrast: 0.15, vignette: 0.3 };
 
     this.water = this.createWater(textures);
     scene.add(this.water);
@@ -166,12 +168,13 @@ export class Environment {
     const warm = 1 - smoothstep(0.0, 0.35, sunH);
     if (sunH > -0.05) {
       this.lightDir.copy(this.sunDir);
-      this.lightColor.setRGB(1, lerp(0.97, 0.62, warm), lerp(0.92, 0.38, warm));
-      this.sun.intensity = 3.2 * smoothstep(-0.05, 0.15, sunH) * (w ? w.cur.sun : 1);
+      // Warm white at midday, deep gold near the horizon
+      this.lightColor.setRGB(1, lerp(0.95, 0.58, warm), lerp(0.86, 0.3, warm));
+      this.sun.intensity = 3.4 * smoothstep(-0.05, 0.12, sunH) * (w ? w.cur.sun : 1);
     } else {
       this.lightDir.copy(moonDir);
-      this.lightColor.setRGB(0.55, 0.65, 0.95);
-      this.sun.intensity = 0.35 * smoothstep(-0.05, 0.2, moonDir.y) * (w ? Math.max(0.15, 1 - w.cur.cloud * 0.8) : 1);
+      this.lightColor.setRGB(0.5, 0.62, 1.0);
+      this.sun.intensity = 0.6 * smoothstep(-0.05, 0.2, moonDir.y) * (w ? Math.max(0.15, 1 - w.cur.cloud * 0.8) : 1);
     }
     this.sun.color.copy(this.lightColor);
     this.sun.position.copy(focus).addScaledVector(this.lightDir, 250);
@@ -186,18 +189,25 @@ export class Environment {
     this.sky.position.copy(focus);
 
     // Ambient
-    this.hemi.intensity = lerp(0.12, 0.45, daylight) * (w ? lerp(1, 0.8, w.cur.cloud) : 1);
-    this.hemi.color.setRGB(lerp(0.35, 0.75, daylight), lerp(0.42, 0.85, daylight), lerp(0.7, 1.0, daylight));
+    // Sky fill: blue by day, warmer at golden hour, moonlit blue at night;
+    // the ground colour is the light bounced off grass and earth
+    const golden = warm * daylight;
+    // Twilight: the sky still glows after the sun drops, so lift the fill
+    const twilight = smoothstep(-0.2, 0.0, sunH) * (1 - smoothstep(0.05, 0.3, sunH));
+    this.hemi.intensity = (lerp(0.22, 0.62, daylight) + twilight * 0.35) * (w ? lerp(1, 0.85, w.cur.cloud) : 1);
+    this.hemi.color.setRGB(lerp(0.32, 0.78, daylight), lerp(0.4, 0.84, daylight), lerp(0.75, 0.94, daylight))
+      .lerp(_c1.setRGB(1.0, 0.7, 0.55), Math.max(golden, twilight) * 0.5);
+    this.hemi.groundColor.setRGB(lerp(0.08, 0.36, daylight), lerp(0.08, 0.32, daylight), lerp(0.1, 0.2, daylight));
     this.ambientColor.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
 
     // Fog colour approximates the sky at the horizon
-    const fogDay = _c1.setRGB(0.66, 0.76, 0.86);
-    const fogSunset = _c2.setRGB(0.85, 0.6, 0.45);
-    const fogNight = _c3.setRGB(0.02, 0.03, 0.06);
+    const fogDay = _c1.setRGB(0.58, 0.7, 0.86);
+    const fogSunset = _c2.setRGB(0.92, 0.62, 0.42);
+    const fogNight = _c3.setRGB(0.025, 0.035, 0.07);
     const fc = this.scene.fog.color;
-    fc.copy(fogDay).lerp(fogSunset, warm * daylight * 0.8);
+    fc.copy(fogDay).lerp(fogSunset, golden * 0.85);
     fc.lerp(fogNight, 1 - daylight);
-    this.scene.fog.density = lerp(0.0035, 0.0022, daylight) * (w ? w.cur.fog : 1);
+    this.scene.fog.density = lerp(0.003, 0.0016, daylight) * (w ? w.cur.fog : 1);
     if (w) {
       // Grey the fog under heavy cloud
       fc.lerp(_c1.setRGB(0.42, 0.45, 0.48).multiplyScalar(0.15 + daylight * 0.85), clamp01(w.cur.cloud - 0.5) * 1.4);
@@ -210,7 +220,7 @@ export class Environment {
 
     // Exposure: let the eye adapt a bit at night
     const gloom = w ? clamp01((w.cur.cloud - 0.45) / 0.55) : 0;
-    this.renderer.toneMappingExposure = lerp(0.9, 0.5, daylight) * lerp(1, 0.62, gloom);
+    this.renderer.toneMappingExposure = lerp(1.1, 0.74, daylight) * lerp(1, 0.68, gloom) * (1 + twilight * 0.35);
     u.rayleigh.value = eu.rayleigh.value = lerp(1.6, 0.5, gloom);
     this.overcast.position.copy(focus);
     this.overcastMat.opacity = gloom * 0.9;
@@ -227,8 +237,21 @@ export class Environment {
       if (this.envRT) this.envRT.dispose();
       this.envRT = rt;
       this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = lerp(0.03, 0.22, daylight);
+      this.scene.environmentIntensity = lerp(0.05, 0.26, daylight);
     }
+
+    // Colour grade by time of day and weather
+    const G = this.grade;
+    const night = 1 - daylight;
+    G.tint.setRGB(1.03, 1.0, 0.95)
+      .lerp(_c1.setRGB(1.06, 0.98, 0.88), golden)     // warm low sun
+      .lerp(_c1.setRGB(0.86, 0.94, 1.12), night * 0.9) // moonlit blue
+      .lerp(_c1.setRGB(0.97, 1.0, 1.03), gloom * 0.7); // cool overcast
+    G.shadow.setRGB(0.004, 0.006, 0.014).lerp(_c1.setRGB(0.03, 0.0, 0.04), golden).lerp(_c1.setRGB(0.0, 0.01, 0.045), night);
+    G.high.setRGB(0.012, 0.008, -0.01).lerp(_c1.setRGB(0.04, 0.015, -0.025), golden).multiplyScalar(1 - night);
+    G.sat = lerp(1.14, 0.72, night) * lerp(1, 0.85, gloom) + golden * 0.08;
+    G.contrast = lerp(0.2, 0.1, night) * lerp(1, 0.6, gloom);
+    G.vignette = lerp(0.28, 0.45, night);
 
     this.water.position.x = Math.round(focus.x / 50) * 50;
     this.water.position.z = Math.round(focus.z / 50) * 50;

@@ -8,6 +8,7 @@ import { Campfire, MAX_FUEL, BOIL_TIME } from './world/campfire.js';
 import { Shelter } from './world/shelter.js';
 import { Site, buildGhost } from './world/sites.js';
 import { Weather } from './world/weather.js';
+import { Grade } from './world/grade.js';
 import { Player } from './entities/player.js';
 import { Wildlife } from './entities/animals.js';
 import { Input } from './input.js';
@@ -65,7 +66,8 @@ class Game {
     r.setSize(window.innerWidth, window.innerHeight);
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
+    // Neutral keeps hues true (ACES turns greens yellow); the grade adds the look
+    r.toneMapping = THREE.NeutralToneMapping;
     r.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
@@ -75,6 +77,7 @@ class Game {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       r.setSize(window.innerWidth, window.innerHeight);
+      this.grade?.setSize(window.innerWidth, window.innerHeight);
     });
 
     const rand = mulberry32(SEED);
@@ -85,6 +88,7 @@ class Game {
     this.terrain = new Terrain(SEED, this.textures);
     this.scene.add(this.terrain.mesh);
     this.env = new Environment(r, this.scene, this.textures);
+    this.grade = new Grade(r, this.scene, this.camera, { low });
     this.env.sun.shadow.camera.layers.enable(1); // first-person body still casts a shadow
     if (params.has('time')) this.env.time = parseFloat(params.get('time'));
     this.weather = new Weather(this.scene, params.get('weather') || 'clear');
@@ -1982,7 +1986,8 @@ class Game {
 
     this.juice.update(dt, (x, z) => this.terrain.heightAt(x, z));
     if (this.running) this.juice.applyCamera(dt, this.player.sprinting);
-    this.renderer.render(this.scene, this.camera);
+    this.grade.apply(this.env.grade);
+    this.grade.render(this.camera);
     inp.endFrame();
   }
 }

@@ -163,6 +163,7 @@ src/
   main.js              game loop, interaction, combat, sleep, wiring
   save.js              save games: serialize the game state to local storage and back
   goals.js             the first-steps goal chain
+  world/grade.js       final colour grade: tone mapping, time-of-day tint, contrast, vignette
   juice.js             camera shake, hit-stop, FOV kicks and particle bursts
   chronicle.js         records, feats and daily tasks with a streak
   noise.js             seeded RNG, simplex and tileable noise
