@@ -10,6 +10,9 @@ import { mulberry32 } from './noise.js';
 
 const KEY = 'landfall-save';
 const VERSION = 1;
+// Bumped whenever the island's shape changes: plant indices and heights in
+// older saves no longer match, so those parts are re-fitted on load
+const TERRAIN = 2;
 const STAT_KEYS = ['health', 'food', 'water', 'rest', 'stamina', 'maxStamina', 'bodyTemp', 'wetness'];
 
 export function readSave() {
@@ -39,6 +42,7 @@ function serialize(g) {
   for (const pr of g.projectiles) ground.push({ item: serializeItem(pr.item), x: round(pr.pos.x), z: round(pr.pos.z), ry: 0 });
   return {
     version: VERSION,
+    terrain: TERRAIN,
     savedAt: Date.now(),
     day: g.env.day,
     time: g.env.time,
@@ -72,6 +76,8 @@ function serialize(g) {
 }
 
 export function applySave(g, d) {
+  const sameIsland = d.terrain === TERRAIN;
+  const ground = (x, y, z) => (sameIsland ? y : g.terrain.heightAt(x, z));
   // Time and weather
   g.env.day = d.day;
   g.env.time = d.time;
@@ -95,7 +101,9 @@ export function applySave(g, d) {
   g.inv.restore(d.inv);
   const p = g.player;
   p.respawn({ x: d.player.x, y: d.player.y, z: d.player.z });
-  p.pos.y = Math.max(d.player.y, g.terrain.heightAt(d.player.x, d.player.z));
+  const gy = g.terrain.heightAt(d.player.x, d.player.z);
+  p.pos.y = sameIsland ? Math.max(d.player.y, gy) : gy; // no fall damage from a reshaped island
+  p.fallStartY = p.pos.y;
   p.yaw = p.facing = d.player.yaw;
   p.pitch = d.player.pitch;
   p.mode = d.player.mode || 'fp';
@@ -121,7 +129,7 @@ export function applySave(g, d) {
   // Fires, shelters and building sites
   for (const f of g.campfires) g.scene.remove(f.group);
   g.campfires = d.fires.map((s) => {
-    const f = new Campfire(g.scene, s.x, s.y, s.z, s.beacon ? { beacon: true, maxFuel: s.maxFuel } : { maxFuel: s.maxFuel });
+    const f = new Campfire(g.scene, s.x, ground(s.x, s.y, s.z), s.z, s.beacon ? { beacon: true, maxFuel: s.maxFuel } : { maxFuel: s.maxFuel });
     f.fuel = s.fuel;
     f.lit = s.lit;
     if (!f.lit) f.charMat.emissiveIntensity = 0;
@@ -131,19 +139,19 @@ export function applySave(g, d) {
   });
   g.beacon = g.campfires.find((f) => f.beacon) || g.beacon;
   for (const s of g.shelters) g.scene.remove(s.group);
-  g.shelters = d.shelters.map((s) => new Shelter(g.scene, g.textures, s.x, s.y, s.z, s.yaw));
+  g.shelters = d.shelters.map((s) => new Shelter(g.scene, g.textures, s.x, ground(s.x, s.y, s.z), s.z, s.yaw));
   for (const s of g.sites) s.remove();
   g.sites = d.sites.flatMap((s) => {
     const r = RECIPES.find((rc) => rc.build && rc.out === s.kind);
     if (!r) return [];
-    const site = new Site(g.scene, g.textures, r, s.x, s.y, s.z, s.yaw);
+    const site = new Site(g.scene, g.textures, r, s.x, ground(s.x, s.y, s.z), s.z, s.yaw);
     Object.assign(site.have, s.have);
     site.refresh();
     return [site];
   });
 
   // Plants and wildlife
-  g.veg.restore(d.veg);
+  if (sameIsland) g.veg.restore(d.veg);
   const W = g.wildlife;
   for (const a of W.animals) g.scene.remove(a.root);
   W.animals = [];

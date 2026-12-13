@@ -78,10 +78,13 @@ export class SimplexNoise {
     return sum / norm;
   }
 
-  ridged(x, y, octaves = 5) {
+  // Ridged multifractal. `round` softens the crests: |v| becomes
+  // sqrt(v² + round²), so ridges are rounded instead of knife-edged.
+  ridged(x, y, octaves = 5, round = 0) {
     let amp = 0.5, freq = 1, sum = 0, prev = 1;
     for (let o = 0; o < octaves; o++) {
-      let n = 1 - Math.abs(this.noise2D(x * freq, y * freq));
+      const v = this.noise2D(x * freq, y * freq);
+      let n = 1 - (round ? Math.sqrt(v * v + round * round) - round : Math.abs(v));
       n *= n;
       sum += n * amp * prev;
       prev = n;

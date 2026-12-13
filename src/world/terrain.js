@@ -4,7 +4,7 @@ import { SimplexNoise, mulberry32, smoothstep, clamp } from '../noise.js';
 
 export const WORLD_SIZE = 1000;
 export const HALF = WORLD_SIZE / 2;
-export const SEGMENTS = 400;
+export const SEGMENTS = 512;
 export const WATER_LEVEL = 0;
 const CELL = WORLD_SIZE / SEGMENTS;
 const N = SEGMENTS + 1;
@@ -20,6 +20,7 @@ export class Terrain {
         this.heights[iz * N + ix] = this.generate(x, z);
       }
     }
+    this.smooth();
     this.mesh = this.buildMesh(textures);
     this.heightTexture = this.buildHeightTexture();
   }
@@ -33,16 +34,39 @@ export class Terrain {
     const island = 1 - smoothstep(0.45, 1.0, d);
 
     const base = n.fbm(x * 0.0022, z * 0.0022, 5) * 15 + 12;
-    const ridge = n.ridged(x * 0.0035 + 100, z * 0.0035 - 60, 5);
-    const mMask = smoothstep(0.0, 0.45, n2.fbm(x * 0.0016 + 70, z * 0.0016 + 20, 2));
+    const ridge = n.ridged(x * 0.0035 + 100, z * 0.0035 - 60, 5, 0.12);
+    // Mountains rise only where the mask is clearly on, so the lowlands
+    // don't sprout lone spikes from the ridge noise
+    const mMask = smoothstep(0.08, 0.5, n2.fbm(x * 0.0016 + 70, z * 0.0016 + 20, 2));
     const mountains = ridge * ridge * 95 * mMask;
     const detail = n.noise2D(x * 0.04, z * 0.04) * 0.6 + n.noise2D(x * 0.13, z * 0.13) * 0.15;
 
     let h = (base + mountains) * island + detail;
     h = h * island + (1 - island) * -22;
-    // Gentle beaches: flatten the band just around sea level
-    if (h > -2 && h < 3) h = h * 0.6 + (h > 0 ? 0.4 : 0);
+    // Gentle beaches: flatten the band around sea level with a smooth
+    // blend, so there are no steps where the band starts and ends
+    const beach = smoothstep(-4, -0.5, h) * (1 - smoothstep(2.5, 6, h));
+    h += (h * 0.55 + 0.35 - h) * beach;
     return h;
+  }
+
+  // Soften the lowlands: a few blur passes that fade out with altitude,
+  // so hills roll while the high peaks keep their rock edges
+  smooth(passes = 3) {
+    const H = this.heights;
+    const tmp = new Float32Array(H.length);
+    for (let p = 0; p < passes; p++) {
+      tmp.set(H);
+      for (let iz = 1; iz < N - 1; iz++) {
+        for (let ix = 1; ix < N - 1; ix++) {
+          const i = iz * N + ix;
+          const avg = (tmp[i - 1] + tmp[i + 1] + tmp[i - N] + tmp[i + N]) * 0.125
+            + (tmp[i - N - 1] + tmp[i - N + 1] + tmp[i + N - 1] + tmp[i + N + 1]) * 0.0625 + tmp[i] * 0.25;
+          const w = 1 - smoothstep(30, 60, tmp[i]) * 0.8;
+          H[i] = tmp[i] + (avg - tmp[i]) * w;
+        }
+      }
+    }
   }
 
   // Exact height of the rendered triangle mesh at (x, z)
