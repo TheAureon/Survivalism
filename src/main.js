@@ -9,6 +9,9 @@ import { Shelter } from './world/shelter.js';
 import { Site, buildGhost } from './world/sites.js';
 import { Weather } from './world/weather.js';
 import { Grade } from './world/grade.js';
+import { TitleScene } from './world/titlescene.js';
+
+const TITLE_TIME = 0.712; // the title screen is always shown in the golden hour
 import { Player } from './entities/player.js';
 import { Wildlife } from './entities/animals.js';
 import { Input } from './input.js';
@@ -237,6 +240,7 @@ class Game {
       closePanels();
       if (!this.started) {
         this.started = true;
+        this.exitTitleLook();
         if (!params.has('autoplay') && !this.loaded) this.playIntro();
         this.player.setMode(this.player.mode);
         this.player.updateCamera(1);
@@ -278,6 +282,8 @@ class Game {
     if (this.saveData && !params.has('new')) this.loadGame(this.saveData);
     this.refreshDifficulty();
     this.updateGoals();
+    this.enterTitleLook();
+    requestAnimationFrame(() => menu.classList.add('ready'));
     window.addEventListener('pagehide', () => this.autoSave());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.autoSave(); });
     document.getElementById('ending-continue').onclick = () => {
@@ -319,13 +325,34 @@ class Game {
     }
   }
 
-  // Slow cinematic orbit around the spawn point for the title screen
+  // The title screen borrows a clear golden-hour evening; the real time and
+  // weather come back when play starts
+  enterTitleLook() {
+    const W = this.weather;
+    this.titleReal = { time: this.env.time, cur: { ...W.cur } };
+    this.env.time = TITLE_TIME;
+    Object.assign(W.cur, { cloud: 0.3, rain: 0, wind: 2, fog: 0.8, sun: 1 });
+    this.env.envTimer = 0;
+    this.titleScene = new TitleScene(this.scene);
+  }
+
+  exitTitleLook() {
+    if (!this.titleReal) return;
+    this.env.time = this.titleReal.time;
+    Object.assign(this.weather.cur, this.titleReal.cur);
+    this.env.envTimer = 0;
+    this.titleReal = null;
+    this.titleScene.visible = false;
+  }
+
+  // Slow cinematic drift around the survivor, looking into the low sun
   updateTitleCamera(dt) {
     this.titleTime += dt;
     const sp = this.loaded ? this.player.pos : this.spawnPoint;
     const t = this.titleTime;
-    const ang = -0.6 + t * 0.016;
-    const r = 46 + Math.sin(t * 0.05) * 8;
+    const sun = this.env.sunDir;
+    const ang = Math.atan2(-sun.z, -sun.x) + 0.35 + Math.sin(t * 0.021) * 0.3;
+    const r = 44 + Math.sin(t * 0.05) * 6;
     const x = sp.x + Math.cos(ang) * r, z = sp.z + Math.sin(ang) * r;
     const ground = Math.max(this.terrain.heightAt(x, z), WATER_LEVEL);
     const y = Math.max(ground + 14, this.terrain.heightAt(sp.x, sp.z) + 20) + Math.sin(t * 0.07) * 1.5;
@@ -335,12 +362,19 @@ class Game {
     const look = new THREE.Vector3(sp.x, this.terrain.heightAt(sp.x, sp.z) + 1.2, sp.z);
     cam.lookAt(look);
     cam.rotateY(0.32);
-    cam.rotateX(0.12);
+    cam.rotateX(0.1);
+    this.titleScene.update(dt, sp, this.terrain.heightAt(sp.x, sp.z), cam);
   }
 
   titleClock() {
     const el = document.getElementById('title-clock');
-    if (el) el.textContent = `Day ${this.env.day}  /  ${this.env.clockString()}  /  ${this.weather.name}`;
+    if (!el) return;
+    let clock = this.env.clockString();
+    if (this.titleReal) {
+      const h = this.titleReal.time * 24, m = Math.floor((h % 1) * 60);
+      clock = `${String(Math.floor(h)).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+    el.textContent = `Day ${this.env.day}  /  ${clock}  /  ${this.weather.name}`;
   }
 
   // ---------- story ----------
@@ -1967,6 +2001,9 @@ class Game {
       this.updateTitleCamera(dt);
       this.titleClock();
       this.weather.update(0, 0, this.camera, false);
+      // A touch more cinematic than in play
+      this.env.grade.vignette += 0.14;
+      this.env.grade.contrast += 0.05;
     } else {
       this.env.update(0, this.player.pos);
       this.player.updateCamera(1);
