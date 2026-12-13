@@ -21,6 +21,18 @@ import { Sound } from './audio.js';
 import { mulberry32 } from './noise.js';
 import { Lore, PAGES, BEACON_WOOD } from './world/lore.js';
 import { readSave, writeSave, deleteSave, applySave, describeSave } from './save.js';
+import { Goals, GOALS } from './goals.js';
+
+// How forgiving the island is. 'Realistic' is the game as designed.
+export const DIFFICULTY = {
+  relaxed: { name: 'Relaxed', needs: 0.6, cold: 0.6, damage: 0.6, fail: 0.6, wolves: 0.5 },
+  realistic: { name: 'Realistic', needs: 1, cold: 1, damage: 1, fail: 1, wolves: 1 },
+  harsh: { name: 'Harsh', needs: 1.3, cold: 1.3, damage: 1.4, fail: 1.25, wolves: 1.6 },
+};
+const DIFF_ORDER = ['relaxed', 'realistic', 'harsh'];
+// Crafting skill ranks, by the skill value at which each begins
+const RANKS = [[0, 'Novice'], [0.12, 'Handy'], [0.3, 'Skilled'], [0.5, 'Practised'], [0.7, 'Expert'], [0.85, 'Master']];
+const rankOf = (s) => RANKS.reduce((r, [min, name], i) => (s >= min ? i : r), 0);
 
 const AUTOSAVE_EVERY = 90; // real seconds
 
@@ -114,6 +126,11 @@ class Game {
     this.inv.onChange = () => { uiChange(); this.updateHeld(); this.updateOutfit(); };
     this.crafting = null;
     this.skill = 0; // crafting experience, 0..1 (kept through death)
+    this.rank = 0;
+    this.made = new Set(); // things crafted or built, for the goals
+    this.felled = 0;
+    this.goals = new Goals();
+    this.difficulty = DIFFICULTY[localStorage.getItem('landfall-difficulty')] ? localStorage.getItem('landfall-difficulty') : 'realistic';
     this.swap = null;
     this.ui.available = (id) => this.inv.count(id) + this.groundCount(id);
     this.ui.nearby = () => this.ground.near(this.player.pos.x, this.player.pos.z, 2.5);
@@ -130,6 +147,12 @@ class Game {
     this.weather.onChange = (st) => this.ui.log(`The weather turns: ${st.name.toLowerCase()}`);
 
     this.player.onStep = (surface, running) => this.sound.step(surface, running);
+    this.veg.onTreeLand = (o) => {
+      const d = Math.hypot(o.x - this.player.pos.x, o.z - this.player.pos.z);
+      if (d > 40) return;
+      this.sound.thud();
+      this.player.jolt(0.55 * (1 - d / 40));
+    };
     this.player.onLand = (fall) => {
       if (fall > 3.2 && Math.random() < (fall - 3.2) / 2.5) {
         this.stats.sprain(10 + Math.random() * 10);
@@ -232,12 +255,21 @@ class Game {
       setTimeout(() => { btn.textContent = 'Save game'; }, 1500);
       this.refreshSaveMenu();
     };
+    const diffBtn = document.getElementById('difficulty');
+    this.refreshDifficulty = () => { diffBtn.textContent = `Difficulty: ${this.diff.name}`; };
+    diffBtn.onclick = () => {
+      this.difficulty = DIFF_ORDER[(DIFF_ORDER.indexOf(this.difficulty) + 1) % DIFF_ORDER.length];
+      try { localStorage.setItem('landfall-difficulty', this.difficulty); } catch { /* storage unavailable */ }
+      this.refreshDifficulty();
+    };
     document.getElementById('respawn').onclick = () => this.respawn();
     document.getElementById('loadsave').onclick = () => location.reload();
     this.saveData = readSave();
     this.refreshSaveMenu();
     // A saved game is loaded straight away, so the title screen shows your island
     if (this.saveData && !params.has('new')) this.loadGame(this.saveData);
+    this.refreshDifficulty();
+    this.updateGoals();
     window.addEventListener('pagehide', () => this.autoSave());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.autoSave(); });
     document.getElementById('ending-continue').onclick = () => {
@@ -635,7 +667,28 @@ class Game {
   gain(id, n) {
     if (n <= 0) return;
     this.inv.add(id, n);
-    this.ui.log(`+${n} ${ITEMS[id].name}`);
+    this.ui.popup(`+${n} ${ITEMS[id].name}`);
+  }
+
+  get diff() { return DIFFICULTY[this.difficulty]; }
+
+  // ---------- goals and progress ----------
+  updateGoals() {
+    for (const goal of this.goals.update(this)) {
+      this.ui.notice(`Goal complete: ${goal.text}`);
+      this.sound.goal();
+      if (!this.goals.current) this.ui.log('That is the basics. Marlow\'s journal will tell you the rest. [J]');
+    }
+    const r = rankOf(this.skill);
+    if (r > this.rank) {
+      this.rank = r;
+      this.ui.notice(`Crafting skill: ${RANKS[r][1]}. Your hands are surer: fewer failures, better tools.`);
+    }
+    const goal = this.goals.current;
+    if (goal) {
+      const p = this.goals.progress(this, goal);
+      this.ui.setGoal('First steps', `${goal.text}${p.of ? ` (${p.n}/${p.of})` : ''}`, goal.tip);
+    } else this.ui.setGoal('Objective', this.objective(), '');
   }
 
   // Wear down a specific tool instance; it breaks at zero condition
@@ -728,7 +781,7 @@ class Game {
 
   failChance(r) {
     if (!r.fail) return 0;
-    return r.fail * (1 - 0.75 * this.skill) * (this.stats.bodyTemp < 35.5 ? 1.6 : 1);
+    return Math.min(0.9, r.fail * (1 - 0.75 * this.skill) * (this.stats.bodyTemp < 35.5 ? 1.6 : 1) * this.diff.fail);
   }
 
   // Everything that stands between you and crafting a recipe
@@ -847,6 +900,7 @@ class Game {
     if (ITEMS[r.out].durability) made.cond = made.maxCond = quality;
     if (!this.inv.store(made)) this.inv.onOverflow(made);
     this.skill += (1 - this.skill) * 0.025;
+    this.made.add(r.out);
     this.sound.craft();
     const q = ITEMS[r.out].durability ? ` (${quality > 0.9 ? 'fine' : quality > 0.72 ? 'decent' : 'crude'} work)` : '';
     this.ui.notice(`Crafted ${ITEMS[r.out].name}${q}`);
@@ -1018,7 +1072,7 @@ class Game {
     if (s.food < 4 || s.water < 4) return this.endSleep(s.food < 4 ? 'Hunger wakes you.' : 'Thirst wakes you.');
     // Wolves may find an unprotected sleeper at night
     const fireNear = this.campfires.some((f) => f.lit && Math.hypot(f.x - p.x, f.z - p.z) < 10);
-    if (this.env.isNight && !fireNear && Math.random() < gh * (this.shelterAt(p.x, p.z) ? 0.04 : 0.09)) {
+    if (this.env.isNight && !fireNear && Math.random() < gh * (this.shelterAt(p.x, p.z) ? 0.04 : 0.09) * this.diff.wolves) {
       this.wildlife.ambush(p.x, p.z);
       this.sound.howl();
       return this.endSleep('A growl wakes you — wolves!');
@@ -1311,6 +1365,7 @@ class Game {
       this.sound.mine();
       if (rockDmg < 0.5) return this.hint('rock', 'You need a pickaxe to break rock. Look for loose stones on the ground.');
       this.wearTool(tool);
+      this.player.jolt(0.3);
       o.hp -= rockDmg * work;
       if (Math.random() < 0.5 * rockDmg) this.gain('stone', 1);
       if (o.hp <= 0) { this.veg.remove(o, 1200); this.gain('stone', 2 + Math.floor(o.scale * 2)); }
@@ -1326,8 +1381,11 @@ class Game {
       this.wearTool(tool);
       o.hp -= treeDmg * work;
       if (Math.random() < 0.2) this.gain('wood', 1);
+      this.player.jolt(0.25);
       if (o.hp <= 0) {
         this.veg.remove(o, 1500);
+        this.veg.fell(o, this.player.pos.x, this.player.pos.z);
+        this.felled++;
         this.gain('wood', 4 + Math.floor(Math.random() * 3 + o.scale * 2));
         this.sound.treeFall();
       }
@@ -1431,6 +1489,8 @@ class Game {
   }
 
   takeBite(dmg, canBleed, msg) {
+    dmg *= this.diff.damage;
+    this.player.jolt(0.8);
     this.stats.damage(dmg, 'were killed by wolves');
     if (canBleed && Math.random() < 0.55) { this.stats.bleed(0.35); this.hint('bleed', 'The bite tore your skin — you are bleeding!', 2); }
     else if (msg) this.hint('bite', msg, 1);
@@ -1564,6 +1624,7 @@ class Game {
       f.lit = false;
       f.fuel = s.r.cost.wood * 0.5;
       this.campfires.push(f);
+      this.made.add('campfire');
       this.ui.log('The fire ring is ready. Light it [F] with a bow drill and tinder, or a burning torch.');
     } else {
       this.shelters.push(new Shelter(this.scene, this.textures, s.x, s.y, s.z, s.yaw));
@@ -1588,6 +1649,7 @@ class Game {
     if (fire.fuel <= 0.05) return this.hint('fire', 'There is no wood in the fire ring. Add wood first [E].');
     if (this.inv.handsId === 'torch') {
       fire.ignite();
+      this.made.add('fire');
       this.sound.chop();
       return this.ui.log('You light the fire from your torch.');
     }
@@ -1604,8 +1666,10 @@ class Game {
     this.stats.stamina = Math.max(0, this.stats.stamina - 15);
     if (Math.random() < chance && c.fire.ignite()) {
       this.skill += (1 - this.skill) * 0.02;
+      this.made.add('fire');
       this.sound.chop();
-      this.ui.log('The ember catches the tinder — the fire is lit.');
+      this.ui.notice('The ember catches. The fire is lit.');
+      this.ui.log('The ember catches the tinder: the fire is lit.');
     } else {
       this.skill += (1 - this.skill) * 0.008;
       this.ui.log(this.weather.rain > 0.3 ? 'The tinder is too damp. The ember dies.' : 'The ember dies before it catches. Try again.');
@@ -1713,7 +1777,11 @@ class Game {
       fireHeat: this.fireHeat() + (holdingTorch ? 3 : 0),
       carry: this.inv.weight,
       carryLimit: CARRY_LIMIT,
+      needs: this.diff.needs,
+      cold: this.diff.cold,
     });
+    this.goalTimer = (this.goalTimer || 0) - dt;
+    if (this.goalTimer <= 0) { this.goalTimer = 0.5; this.updateGoals(); }
     for (const e of events) {
       if (e === 'vomit') { this.ui.log('You throw up.'); this.sound.vomit(); this.ui.hurt(5); }
       if (e === 'collapse' && !this.sleeping) this.trySleep(true);

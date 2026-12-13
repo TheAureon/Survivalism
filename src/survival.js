@@ -77,7 +77,7 @@ export class Survival {
     if (inWater) feels = ctx.waterTemp - 8 + ctx.insulation * 0.25 + (swimming ? 3 : 0);
     this.feelsLike = feels;
     let dT;
-    if (feels < COMFORT_TEMP) dT = (feels - COMFORT_TEMP) * 0.05;
+    if (feels < COMFORT_TEMP) dT = (feels - COMFORT_TEMP) * 0.05 * (ctx.cold ?? 1);
     else dT = this.bodyTemp < 37 ? Math.min(2.5, (feels - COMFORT_TEMP) * 0.2 + 0.3) : -0.2;
     this.bodyTemp = clamp(this.bodyTemp + dT * gh, 26, 37);
     if (this.bodyTemp > 36.99 && feels >= COMFORT_TEMP) this.bodyTemp = 37;
@@ -95,9 +95,10 @@ export class Survival {
     if (this.bodyTemp < 36) foodRate += 2.5; // shivering burns calories
     if (c.dysentery > 0) { waterRate += 7; foodRate += 1; }
     if (feels > 30) waterRate += 3; // sweating by the fire / sprinting in the sun
-    this.food = clamp(this.food - foodRate * gh, 0, 100);
-    this.water = clamp(this.water - waterRate * gh, 0, 100);
-    this.rest = clamp(this.rest + (sleeping ? ctx.sleepQuality : rates[2]) * gh, 0, 100);
+    const needs = ctx.needs ?? 1; // difficulty
+    this.food = clamp(this.food - foodRate * needs * gh, 0, 100);
+    this.water = clamp(this.water - waterRate * needs * gh, 0, 100);
+    this.rest = clamp(this.rest + (sleeping ? ctx.sleepQuality : rates[2] * needs) * gh, 0, 100);
 
     // ---------- conditions ----------
     if (c.bleeding > 0) {

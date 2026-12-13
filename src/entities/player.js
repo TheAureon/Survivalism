@@ -202,6 +202,21 @@ export class Player {
 
   updateCamera(dt) {
     const cam = this.camera;
+    this.shake = Math.max(0, (this.shake || 0) - dt * 2.5);
+    this.updateCameraBase(dt);
+    if (this.shake > 0) {
+      const k = this.shake * this.shake;
+      cam.position.x += (Math.random() - 0.5) * 0.06 * k;
+      cam.position.y += (Math.random() - 0.5) * 0.06 * k;
+      cam.rotation.z += (Math.random() - 0.5) * 0.02 * k;
+    }
+  }
+
+  // Small camera jolt: 0..1
+  jolt(amount) { this.shake = Math.min(1, Math.max(this.shake || 0, amount)); }
+
+  updateCameraBase(dt) {
+    const cam = this.camera;
     if (this.mode === 'fp') {
       let bob = this.onGround ? Math.sin(this.character.phase * 2) * 0.03 * Math.min(this.speed / 4, 1.5) : 0;
       if (this.limp && this.speed > 0.3) bob -= Math.max(0, Math.sin(this.character.phase)) * 0.07;

@@ -436,6 +436,27 @@ export class UI {
     el.className = `show${head ? ' head' : ''}${kill ? ' kill' : ''}`;
   }
 
+  // Small "+2 Wood" text that drifts up beside the crosshair
+  popup(text) {
+    const box = $('popups');
+    const d = document.createElement('div');
+    d.textContent = text;
+    box.appendChild(d);
+    setTimeout(() => d.remove(), 1700);
+    while (box.children.length > 4) box.firstChild.remove();
+  }
+
+  setGoal(title, text, tip) {
+    const key = title + text;
+    if (key === this._goalKey) return;
+    const el = $('goal');
+    if (this._goalKey && title === 'First steps') { el.classList.remove('fresh'); void el.offsetWidth; el.classList.add('fresh'); }
+    this._goalKey = key;
+    $('goal-title').textContent = title;
+    $('goal-text').textContent = text;
+    $('goal-tip').textContent = tip;
+  }
+
   hurt(amount) { this.damageFlash = Math.min(1, this.damageFlash + amount / 25); }
 
   update(dt, stats, env, yaw, underwater, weather) {

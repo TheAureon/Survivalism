@@ -57,6 +57,16 @@ The coastal freighter *Calloway* goes down in a storm, far from any charted land
 
 Press J to read the pages you have found. The journal also shows what to do next.
 
+## Difficulty and first steps
+
+- **Difficulty** is chosen on the title or pause menu and can be changed at any time:
+  - **Relaxed:** hunger, thirst, tiredness and cold run at 60%. Wolf bites hurt less, crafts fail less often and fewer wolves come at night.
+  - **Realistic:** the game as designed.
+  - **Harsh:** everything presses harder.
+- **First steps:** a goal in the top-left corner walks you through the basics, one at a time: branches, stones, fibre, a flake, cordage, an axe, felling a tree, a fire ring, lighting it, and finding the old camp. After that the corner shows the story's current objective.
+- **Crafting skill** has ranks, from Novice to Master, announced as you improve.
+- **Feedback:** felled trees topple away from you and land with a thud. Gathered materials pop up beside the crosshair, and chopping, mining and bites jolt the camera a little.
+
 ## Saving
 
 - The game saves itself every 90 seconds while you play, when you pause, when you wake from sleep and when you close or leave the tab.
@@ -143,6 +153,7 @@ Crafting works from real materials and tools, and it takes time.
 src/
   main.js              game loop, interaction, combat, sleep, wiring
   save.js              save games: serialize the game state to local storage and back
+  goals.js             the first-steps goal chain
   noise.js             seeded RNG, simplex and tileable noise
   input.js             keyboard/mouse with pointer lock
   items.js             items, recipes, tool stats, grid containers and inventory (instances, stacks, equipment)

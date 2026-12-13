@@ -11,6 +11,7 @@ const _s = new THREE.Vector3();
 const _p = new THREE.Vector3();
 const _e = new THREE.Euler();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const _fm = new THREE.Matrix4(), _fm2 = new THREE.Matrix4();
 
 function colorize(geo, color, jitter, rand) {
   const c = new THREE.Color(color);
@@ -207,6 +208,7 @@ export class Vegetation {
     this.terrain = terrain;
     this.time = { value: 0 };
     this.objects = [];
+    this.falling = [];
     this.grid = new Map();
     this.cellSize = 12;
     const rand = mulberry32(seed);
@@ -455,6 +457,48 @@ export class Vegetation {
     }
   }
 
+  // A felled tree topples away from the player, rests a moment, then sinks away
+  fell(o, fromX, fromZ) {
+    const mesh = new THREE.InstancedMesh(o.mesh.geometry, o.mesh.material, 1);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.setMatrixAt(0, o.matrix);
+    this.scene.add(mesh);
+    let dx = o.x - fromX, dz = o.z - fromZ;
+    const d = Math.hypot(dx, dz) || 1;
+    dx /= d; dz /= d;
+    // Tip over about the horizontal axis at right angles to the fall direction
+    const axis = new THREE.Vector3(dz, 0, -dx);
+    this.falling.push({ o, mesh, axis, t: 0, angle: 0, vel: 0, bounced: false });
+  }
+
+  updateFalling(dt) {
+    for (let i = this.falling.length - 1; i >= 0; i--) {
+      const f = this.falling[i];
+      f.t += dt;
+      const rest = Math.PI / 2 - 0.12;
+      if (f.angle < rest || f.vel > 0) {
+        f.vel += (0.6 + Math.sin(f.angle) * 4.5) * dt; // gravity pulls harder as it leans
+        f.angle += f.vel * dt;
+        if (f.angle >= rest) {
+          f.angle = rest;
+          if (!f.bounced) { f.bounced = true; f.vel = -f.vel * 0.22; this.onTreeLand?.(f.o); } else f.vel = 0;
+        }
+      } else f.rest = (f.rest || 0) + dt;
+      const sink = f.rest > 2.5 ? (f.rest - 2.5) * 0.8 : 0;
+      _q.setFromAxisAngle(f.axis, f.angle);
+      _fm.makeRotationFromQuaternion(_q);
+      _fm2.copy(f.o.matrix);
+      _fm2.elements[12] = _fm2.elements[13] = _fm2.elements[14] = 0;
+      _fm.multiply(_fm2);
+      _fm.setPosition(f.o.x, f.o.y + 0.15 - sink, f.o.z);
+      f.mesh.setMatrixAt(0, _fm);
+      f.mesh.instanceMatrix.needsUpdate = true;
+      if (sink > 4) { this.scene.remove(f.mesh); f.mesh.dispose(); this.falling.splice(i, 1); }
+    }
+  }
+
   pickBerries(o) {
     if (!o.berries || !o.berries.ready) return false;
     o.berries.ready = false;
@@ -466,6 +510,7 @@ export class Vegetation {
 
   update(dt, elapsed) {
     this.time.value = elapsed;
+    if (this.falling.length) this.updateFalling(dt);
     this._acc = (this._acc || 0) + dt;
     if (this._acc < 1) return;
     const step = this._acc;

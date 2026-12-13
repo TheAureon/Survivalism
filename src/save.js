@@ -47,6 +47,8 @@ function serialize(g) {
     stats: { ...Object.fromEntries(STAT_KEYS.map((k) => [k, g.stats[k]])), cond: { ...g.stats.cond } },
     inv: g.inv.serialize(),
     skill: g.skill,
+    difficulty: g.difficulty,
+    progress: { goal: g.goals.index, made: [...g.made], felled: g.felled, rank: g.rank },
     startHours: g.startHours ?? g.env.totalHours,
     story: {
       journal: [...g.journal], signal: g.signal, rescued: g.rescued,
@@ -80,6 +82,13 @@ export function applySave(g, d) {
   for (const k of STAT_KEYS) if (d.stats[k] != null) g.stats[k] = d.stats[k];
   Object.assign(g.stats.cond, d.stats.cond);
   g.skill = d.skill || 0;
+  if (d.difficulty) g.difficulty = d.difficulty;
+  if (d.progress) {
+    g.goals.index = d.progress.goal;
+    g.made = new Set(d.progress.made);
+    g.felled = d.progress.felled || 0;
+    g.rank = d.progress.rank || 0;
+  } else if (d.story.journal.includes('camp')) g.goals.index = 99; // an older save well past the basics
   g.startHours = d.startHours;
   g.inv.restore(d.inv);
   const p = g.player;

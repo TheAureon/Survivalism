@@ -117,6 +117,11 @@ export class Sound {
   drink() { for (let i = 0; i < 3; i++) setTimeout(() => this.tone({ f0: 500, f1: 300, dur: 0.12, gain: 0.12 }), i * 200); }
   treeFall() { this.tone({ f0: 120, f1: 40, dur: 1.2, gain: 0.3, attack: 0.2 }); this.burst({ freq: 400, q: 0.5, dur: 1.2, gain: 0.2, attack: 0.3 }); }
 
+  thud() { this.tone({ f0: 95, f1: 38, dur: 0.45, gain: 0.45 }); this.burst({ freq: 260, q: 0.6, type: 'lowpass', dur: 0.4, gain: 0.4 }); }
+  goal() {
+    this.tone({ f0: 660, f1: 660, dur: 0.16, gain: 0.1, type: 'triangle' });
+    setTimeout(() => this.tone({ f0: 990, f1: 990, dur: 0.32, gain: 0.1, type: 'triangle' }), 140);
+  }
   bird() {
     const base = 2500 + Math.random() * 1800;
     const n = 2 + Math.floor(Math.random() * 4);
