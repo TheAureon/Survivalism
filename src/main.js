@@ -12,7 +12,10 @@ import { Grade } from './world/grade.js';
 import { TitleScene } from './world/titlescene.js';
 
 const TITLE_TIME = 0.712; // the title screen is always shown in the golden hour
-const TITLE_SHOT = new URLSearchParams(location.search).get('shot') || 'shore'; // shore, camp or orbit
+// Title shots take turns, each held for a few minutes; ?shot=name pins one
+const TITLE_SHOTS = ['shore', 'aerial', 'camp', 'orbit'];
+const TITLE_SHOT_PIN = new URLSearchParams(location.search).get('shot');
+const TITLE_HOLD = 240; // seconds per shot
 import { Player } from './entities/player.js';
 import { Wildlife } from './entities/animals.js';
 import { Input } from './input.js';
@@ -331,6 +334,8 @@ class Game {
   enterTitleLook() {
     const W = this.weather;
     this.titleReal = { time: this.env.time, cur: { ...W.cur } };
+    this.titleShot = TITLE_SHOTS.includes(TITLE_SHOT_PIN) ? TITLE_SHOT_PIN : TITLE_SHOTS[0];
+    this.titleHold = 0;
     this.env.time = this.titleShotTime();
     Object.assign(W.cur, { cloud: 0.3, rain: 0, wind: 2, fog: 0.8, sun: 1 });
     this.env.envTimer = 0;
@@ -346,15 +351,34 @@ class Game {
     this.titleScene.visible = false;
   }
 
+  nextTitleShot() {
+    const menu = document.getElementById('menu');
+    this.titleCut = true;
+    menu.classList.add('cut');
+    setTimeout(() => {
+      this.titleShot = TITLE_SHOTS[(TITLE_SHOTS.indexOf(this.titleShot) + 1) % TITLE_SHOTS.length];
+      this.titleHold = 0;
+      this.titleTime = 0;
+      if (!this.started) { this.env.time = this.titleShotTime(); this.env.envTimer = 0; }
+      menu.classList.remove('cut');
+      this.titleCut = false;
+    }, 1100);
+  }
+
   // Golden hour, morning or evening, whichever puts the low sun where the shot looks
   titleShotTime() {
-    if (TITLE_SHOT !== 'shore') return TITLE_TIME;
+    if (this.titleShot === 'aerial') return 0.66; // a little higher sun to light the whole island
+    if (this.titleShot !== 'shore') return TITLE_TIME;
     // Evening sun sits toward -x, morning sun toward +x
     return this.lore.seaward.x < 0 ? 0.716 : 0.284;
   }
 
   updateTitleCamera(dt) {
-    if (TITLE_SHOT === 'orbit') return this.titleOrbit(dt);
+    // Every few minutes, fade through black to the next shot
+    this.titleHold += dt;
+    if (!TITLE_SHOT_PIN && this.titleHold > TITLE_HOLD && !this.titleCut) this.nextTitleShot();
+    this.titleScene.points.visible = this.titleShot !== 'aerial';
+    if (this.titleShot === 'orbit') return this.titleOrbit(dt);
     this.titleTime += dt;
     const t = this.titleTime, L = this.lore, cam = this.camera;
     const sp = this.loaded ? this.player.pos : this.spawnPoint;
@@ -362,7 +386,15 @@ class Game {
     // The player update doesn't run here, so stand the survivor in place
     this.player.character.root.position.set(sp.x, this.terrain.heightAt(sp.x, sp.z), sp.z);
     let focus;
-    if (TITLE_SHOT === 'shore') {
+    if (this.titleShot === 'aerial') {
+      // High over the island, circling slowly with the whole map below
+      const a = 2.2 + t * 0.012, r = 560, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      cam.position.set(x, 420, z);
+      cam.lookAt(Math.cos(a) * 40, -40, Math.sin(a) * 40);
+      cam.rotateY(0.3);
+      this.player.character.root.position.set(sp.x, this.terrain.heightAt(sp.x, sp.z), sp.z);
+      focus = sp;
+    } else if (this.titleShot === 'shore') {
       // Low on the sand behind the survivor, out past the wreck to the sun on the water
       const s = L.seaward, a = L.along;
       const back = 7 + Math.sin(t * 0.03) * 1.2, side = 3 + Math.sin(t * 0.017) * 1.5;
@@ -2044,6 +2076,7 @@ class Game {
       this.titleClock();
       this.weather.update(0, 0, this.camera, false);
       // A touch more cinematic than in play
+      if (this.titleShot === 'aerial') this.scene.fog.density *= 0.32; // see the whole island
       this.env.grade.vignette += 0.14;
       this.env.grade.contrast += 0.05;
     } else {

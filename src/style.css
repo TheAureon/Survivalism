@@ -382,3 +382,6 @@ img.gi { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 .title-nav button.primary { letter-spacing: 0.16em; }
 .title-foot { bottom: calc(7.5vh + 16px); transition: bottom 1.5s ease; }
 .title.paused .title-foot { bottom: 26px; }
+
+/* Fade through black between title shots */
+.title.ready.cut .title-veil { opacity: 1; transition: opacity 1s ease; }
