@@ -231,8 +231,9 @@ export class Vegetation {
 
     // ---------- placement ----------
     const candidates = { pine: [], oak: [], birch: [], rock: [], bush: [], stick: [], stone: [] };
+    const area = (HALF / 500) ** 2; // keep density when the map grows
     const tryPlace = (n, fn) => {
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < n * area; i++) {
         const x = (rand() * 2 - 1) * HALF * 0.95, z = (rand() * 2 - 1) * HALF * 0.95;
         fn(x, z);
       }

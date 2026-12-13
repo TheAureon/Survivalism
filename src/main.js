@@ -6,6 +6,8 @@ import { Vegetation } from './world/vegetation.js';
 import { Grass } from './world/grass.js';
 import { Campfire, MAX_FUEL, BOIL_TIME } from './world/campfire.js';
 import { Shelter } from './world/shelter.js';
+import { Raft } from './world/raft.js';
+import { Islets } from './world/islets.js';
 import { Site, buildGhost } from './world/sites.js';
 import { Weather } from './world/weather.js';
 import { Grade } from './world/grade.js';
@@ -106,6 +108,7 @@ class Game {
     // The story places the wreck, a dead castaway's camp and the summit beacon;
     // you come ashore on the beach beside the wreck
     this.lore = new Lore(this.scene, this.terrain, this.veg, SEED + 5, this.terrain.findSpawn(rand));
+    this.islets = new Islets(this.scene, this.terrain, this.textures);
     this.spawnPoint = this.lore.landing.clone();
     // Clear a small area around spawn so the player does not start inside a tree
     for (const o of this.veg.query(this.spawnPoint.x, this.spawnPoint.z, 3)) if (o.radius > 0) this.veg.remove(o, 1e9);
@@ -114,6 +117,7 @@ class Game {
     this.wildlife = new Wildlife(this.scene, this.terrain, this.veg, SEED + 2);
     this.campfires = [];
     this.shelters = [];
+    this.rafts = [];
     this.player.extraCollide = (pos, rad) => {
       for (const f of this.campfires) {
         const dx = pos.x - f.x, dz = pos.z - f.z, d = Math.hypot(dx, dz), m = rad + f.radius;
@@ -162,6 +166,7 @@ class Game {
     this.weather.onChange = (st) => this.ui.log(`The weather turns: ${st.name.toLowerCase()}`);
 
     this.player.onStep = (surface, running) => this.sound.step(surface, running);
+    this.player.onScrape = () => { this.sound.thud(); this.juice.shake(0.12); };
     this.veg.onTreeLand = (o) => {
       const d = Math.hypot(o.x - this.player.pos.x, o.z - this.player.pos.z);
       if (d > 40) return;
@@ -387,10 +392,10 @@ class Game {
     this.player.character.root.position.set(sp.x, this.terrain.heightAt(sp.x, sp.z), sp.z);
     let focus;
     if (this.titleShot === 'aerial') {
-      // High over the island, circling slowly with the whole map below
-      const a = 2.2 + t * 0.012, r = 560, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      cam.position.set(x, 420, z);
-      cam.lookAt(Math.cos(a) * 40, -40, Math.sin(a) * 40);
+      // High over the archipelago, circling slowly with every island below
+      const a = 2.2 + t * 0.012, r = 900, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      cam.position.set(x, 680, z);
+      cam.lookAt(Math.cos(a) * 60, -60, Math.sin(a) * 60);
       cam.rotateY(0.3);
       this.player.character.root.position.set(sp.x, this.terrain.heightAt(sp.x, sp.z), sp.z);
       focus = sp;
@@ -512,6 +517,47 @@ class Game {
     }
   }
 
+  boardRaft(r) {
+    if (this.sleeping || this.crafting) return;
+    this.player.raft = r;
+    this.player.vel.set(0, 0, 0);
+    this.sound.step('water', false);
+    this.hint('raft', 'On the raft: [W]/[S] paddle, [A]/[D] steer, [E] step off. Paddling tires you slowly.', 1);
+  }
+
+  // Step off onto the nearest dry footing, or into the water if there is none
+  leaveRaft() {
+    const r = this.player.raft;
+    if (!r) return;
+    let best = null;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      for (const d of [1.6, 2.4, 3.2]) {
+        const x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d;
+        const h = this.terrain.heightAt(x, z);
+        if (h > WATER_LEVEL - 0.5 && (!best || h > best.h)) best = { x, z, h };
+      }
+    }
+    this.player.raft = null;
+    r.speed = 0;
+    if (best) {
+      this.player.pos.set(best.x, Math.max(best.h, WATER_LEVEL - 0.4), best.z);
+    } else {
+      this.player.pos.set(r.x + Math.cos(r.yaw) * 1.6, WATER_LEVEL - 1.35, r.z - Math.sin(r.yaw) * 1.6);
+      this.ui.log('You slip off the raft into deep water.');
+    }
+    this.player.vel.set(0, 0, 0);
+    this.player.fallStartY = this.player.pos.y;
+  }
+
+  searchCache(c) {
+    const got = this.islets.loot(c);
+    for (const [id, n] of got) this.gain(id, n);
+    this.sound.pickup();
+    this.ui.log(`${c.text} ${got.map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`).join(', ')}.`);
+    this.chron.event?.('cache', c.name);
+  }
+
   searchCrate(c) {
     c.looted = true;
     c.coil.removeFromParent();
@@ -519,6 +565,19 @@ class Game {
     this.inv.add('wood', 1);
     this.sound.pickup();
     this.ui.log('The crate held sodden flour, a coil of good rope and a broken stave. You cut the rope into usable lengths.');
+  }
+
+  updateRafts(dt) {
+    for (const r of this.rafts) if (r !== this.player.raft) r.update(dt, 0);
+    if (!this.player.raft && this.player.onGround) {
+      const o = this.islets.arrived(this.player.pos);
+      if (o) {
+        this.ui.notice(o.name);
+        this.ui.log(`You set foot on ${o.name}. (${this.islets.visited.size} of ${this.terrain.islets.length} outer islands)`);
+        this.sound.goal();
+        this.chron.event?.('island', o.name);
+      }
+    }
   }
 
   updateBeacon(gh) {
@@ -1277,7 +1336,21 @@ class Game {
 
     const note = this.lore.noteNear(p);
     const crate = this.lore.crateNear(p);
-    if (note) {
+    const cache = this.islets.cacheNear(p);
+    const raft = this.player.raft || this.rafts.find((r) => r.near(p.x, p.z));
+    if (this.player.raft) {
+      prompt = '[E] Step off the raft';
+      action = () => this.leaveRaft();
+    } else if (cache) {
+      prompt = '[E] Search the washed-up chest';
+      action = () => this.searchCache(cache);
+    } else if (raft && !this.player.swimming) {
+      prompt = '[E] Board the raft';
+      action = () => this.boardRaft(raft);
+    } else if (raft) {
+      prompt = '[E] Climb onto the raft';
+      action = () => this.boardRaft(raft);
+    } else if (note) {
       prompt = note.id === 'log' ? '[E] Read the oilskin packet' : '[E] Read the page under the stone';
       action = () => this.readNote(note);
     } else if (crate) {
@@ -1780,12 +1853,20 @@ class Game {
   placementAt(kind) {
     const dir = this.player.lookDir();
     const len = Math.hypot(dir.x, dir.z) || 1;
-    const dist = kind === 'shelter' ? 3 : 2.2;
+    const dist = kind === 'shelter' ? 3 : kind === 'raft' ? 3.6 : 2.2;
     const x = this.player.pos.x + (dir.x / len) * dist;
     const z = this.player.pos.z + (dir.z / len) * dist;
     const y = this.terrain.heightAt(x, z);
     const yaw = Math.atan2(this.player.pos.x - x, this.player.pos.z - z); // open side faces you
     let err = null;
+    if (kind === 'raft') {
+      // At the water's edge, with open water beyond it
+      const fx = (dir.x / len), fz = (dir.z / len);
+      if (y > WATER_LEVEL + 0.4 || y < WATER_LEVEL - 1.2) err = "Build it at the water's edge.";
+      else if (this.terrain.heightAt(x + fx * 4, z + fz * 4) > WATER_LEVEL - 0.4) err = 'Face open water to launch it.';
+      else if (this.rafts.some((o) => o.near(x, z, 4))) err = 'Too close to another raft.';
+      return { x, y: Math.max(y, WATER_LEVEL), z, yaw, err };
+    }
     if (y < WATER_LEVEL + 0.3 || this.terrain.slopeAt(x, z) > (kind === 'shelter' ? 0.2 : 0.35)) err = 'Find flatter, dry ground.';
     else if (this.veg.query(x, z, kind === 'shelter' ? 1.8 : 1).some((o) => o.radius > 0)) err = 'Too close to something.';
     else if ([...this.sites, ...this.campfires, ...this.shelters].some((o) => Math.hypot(o.x - x, o.z - z) < (kind === 'shelter' ? 2.6 : 1.6))) err = 'Too close to another structure.';
@@ -1857,6 +1938,10 @@ class Game {
       this.campfires.push(f);
       this.made.add('campfire');
       this.ui.log('The fire ring is ready. Light it [F] with a bow drill and tinder, or a burning torch.');
+    } else if (s.kind === 'raft') {
+      this.rafts.push(new Raft(this.scene, this.textures, this.terrain, s.x, s.z, s.yaw));
+      this.made.add('raft');
+      this.ui.log('The raft is lashed and ready. [E] Board it, [W]/[S] paddle, [A]/[D] steer.');
     } else {
       this.shelters.push(new Shelter(this.scene, this.textures, s.x, s.y, s.z, s.yaw));
       this.ui.log('Lean-to built. Sleep and shelter from rain under it.');
@@ -1980,6 +2065,7 @@ class Game {
 
     const litFires = this.campfires.filter((f) => f.lit);
     this.updateBeacon(gh);
+    this.updateRafts(dt);
     for (const e of this.wildlife.update(dt, gh, this.player, this.env, litFires)) {
       const d = Math.hypot(e.a.pos.x - p.x, e.a.pos.z - p.z);
       if (e.type === 'bite') this.resolveBite(e.a);
@@ -1998,9 +2084,9 @@ class Game {
     this.ui.ambient = ambient;
     const speed = this.player.speed;
     const events = this.stats.update(dt, gh, {
-      activity: this.player.sprinting ? 'sprint' : speed > 0.6 ? 'walk' : 'idle',
+      activity: this.player.sprinting ? 'sprint' : speed > 0.6 || (this.player.raft && Math.abs(this.player.raft.speed) > 0.4) ? 'walk' : 'idle',
       swimming: this.player.swimming,
-      inWater: this.player.swimming || depth > 0.9,
+      inWater: !this.player.raft && (this.player.swimming || depth > 0.9),
       sleeping: this.sleeping,
       sleepQuality: this.sleepQuality(),
       ambient,
@@ -2076,7 +2162,7 @@ class Game {
       this.titleClock();
       this.weather.update(0, 0, this.camera, false);
       // A touch more cinematic than in play
-      if (this.titleShot === 'aerial') this.scene.fog.density *= 0.32; // see the whole island
+      if (this.titleShot === 'aerial') this.scene.fog.density *= 0.2; // see every island
       this.env.grade.vignette += 0.14;
       this.env.grade.contrast += 0.05;
     } else {

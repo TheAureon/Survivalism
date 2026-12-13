@@ -2,6 +2,7 @@
 // materials are brought to it and the work is done on the spot.
 import * as THREE from 'three';
 import { Shelter } from './shelter.js';
+import { buildRaftMesh } from './raft.js';
 
 // A translucent preview of a structure; every mesh shares one material so
 // it can be tinted (valid / invalid placement) and faded in as it's built.
@@ -13,6 +14,12 @@ export function buildGhost(kind, textures) {
     group.removeFromParent();
     group.position.set(0, 0, 0);
     group.rotation.set(0, 0, 0);
+  } else if (kind === 'raft') {
+    group = buildRaftMesh(textures);
+    group.position.y = 0.1;
+    const holder = new THREE.Group();
+    holder.add(group);
+    group = holder;
   } else {
     group = new THREE.Group();
     for (let i = 0; i < 9; i++) {

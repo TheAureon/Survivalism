@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 import { SimplexNoise, mulberry32, smoothstep, clamp } from '../noise.js';
 
-export const WORLD_SIZE = 1000;
+export const WORLD_SIZE = 1600;
 export const HALF = WORLD_SIZE / 2;
-export const SEGMENTS = 512;
+export const SEGMENTS = 768;
+// The main island keeps the size it had before the outer islands were added
+const MAIN_R = 460;
 export const WATER_LEVEL = 0;
 const CELL = WORLD_SIZE / SEGMENTS;
 const N = SEGMENTS + 1;
@@ -14,6 +16,7 @@ export class Terrain {
     this.noise = new SimplexNoise(mulberry32(seed));
     this.noise2 = new SimplexNoise(mulberry32(seed * 3 + 11));
     this.heights = new Float32Array(N * N);
+    this.islets = this.placeIslets(seed);
     for (let iz = 0; iz < N; iz++) {
       for (let ix = 0; ix < N; ix++) {
         const x = ix * CELL - HALF, z = iz * CELL - HALF;
@@ -25,12 +28,99 @@ export class Terrain {
     this.heightTexture = this.buildHeightTexture();
   }
 
+  // The smaller islands around the main one. Each is placed in open water,
+  // clear of the main island's coast and of the others.
+  placeIslets(seed) {
+    const rand = mulberry32(seed * 7 + 3);
+    const kinds = [
+      { name: 'Low Cay', r: 85, peak: 3, rough: 0.2, bar: true },
+      { name: 'Gull Rock', r: 75, peak: 34, rough: 1 },
+      { name: 'Pinewood Isle', r: 150, peak: 16, rough: 0.5 },
+      { name: 'Seal Skerry', r: 58, peak: 7, rough: 0.6 },
+      { name: 'Driftwood Key', r: 120, peak: 10, rough: 0.35 },
+    ];
+    const out = [];
+    const a0 = rand() * Math.PI * 2;
+    kinds.forEach((k, i) => {
+      for (let t = 0; t < 400; t++) {
+        const a = a0 + (i / kinds.length) * Math.PI * 2 + (rand() - 0.5) * 0.9;
+        const dist = 430 + rand() * (HALF - 60 - k.r - 430);
+        const x = Math.cos(a) * dist, z = Math.sin(a) * dist;
+        // Keep a channel of open water between this island and the others
+        let ok = out.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + k.r + 70);
+        for (let j = 0; ok && j < 16; j++) {
+          const b = (j / 16) * Math.PI * 2;
+          if (this.mainHeight(x + Math.cos(b) * (k.r + 45), z + Math.sin(b) * (k.r + 45)) > -6) ok = false;
+        }
+        if (ok) { out.push({ ...k, x, z }); break; }
+      }
+    });
+    // The sandbar runs from the main island's nearest beach out to Low Cay
+    const cay = out.find((o) => o.bar);
+    if (cay) {
+      const dx = -cay.x, dz = -cay.z, len = Math.hypot(dx, dz);
+      let shore = 0;
+      for (let d = 0; d < len; d += 2) {
+        if (this.mainHeight(cay.x + (dx / len) * d, cay.z + (dz / len) * d) > -1) { shore = d; break; }
+      }
+      cay.barTo = { x: cay.x + (dx / len) * (shore + 6), z: cay.z + (dz / len) * (shore + 6) };
+    }
+    return out;
+  }
+
+  // Which named island a point is on, or null for the main island and sea
+  isletAt(x, z) {
+    for (const o of this.islets) if (Math.hypot(o.x - x, o.z - z) < o.r * 1.4) return o;
+    return null;
+  }
+
   generate(x, z) {
+    let h = this.mainHeight(x, z);
+    for (const o of this.islets) h = smax(h, this.isletHeight(o, x, z), 3);
+    // Gentle beaches: flatten the band around sea level with a smooth
+    // blend, so there are no steps where the band starts and ends
+    const beach = smoothstep(-4, -0.5, h) * (1 - smoothstep(2.5, 6, h));
+    h += (h * 0.55 + 0.35 - h) * beach;
+    return h;
+  }
+
+  isletHeight(o, x, z) {
+    const n = this.noise, n2 = this.noise2;
+    const far = Math.hypot(x - o.x, z - o.z) > o.r * 1.9;
+    if (far && !(o.barTo && this.nearBar(o, x, z))) return -22;
+    const f = 1.6 / o.r;
+    const wx = x + n2.fbm(x * f + o.x, z * f, 3) * o.r * 0.45;
+    const wz = z + n2.fbm(x * f - 30, z * f + o.z, 3) * o.r * 0.45;
+    const d = Math.hypot(wx - o.x, wz - o.z) / o.r;
+    const m = 1 - smoothstep(0.35, 1.0, d);
+    const core = 1 - smoothstep(0, 0.75, d);
+    const ridge = n.ridged(x * 0.012 + o.x, z * 0.012 + o.z, 4, 0.15);
+    const top = 3.5 + core * core * o.peak * (1 - o.rough * 0.5 + ridge * o.rough * 0.9);
+    const detail = n.noise2D(x * 0.04, z * 0.04) * 0.6;
+    let h = far ? -22 : top * m * m + detail * m - 22 * (1 - m);
+    if (o.barTo) {
+      // A long sand spit, shallow enough to wade across at a stretch
+      const ax = o.barTo.x - o.x, az = o.barTo.z - o.z;
+      const t = clamp(((x - o.x) * ax + (z - o.z) * az) / (ax * ax + az * az), 0, 1);
+      const off = Math.hypot(x - (o.x + ax * t), z - (o.z + az * t)) + n2.noise2D(x * 0.02, z * 0.02) * 4;
+      const bar = -1.5 + n.noise2D(x * 0.015, z * 0.015) * 0.25 - smoothstep(6, 26, off) * 21;
+      h = smax(h, bar, 2);
+    }
+    return h;
+  }
+
+  nearBar(o, x, z) {
+    const ax = o.barTo.x - o.x, az = o.barTo.z - o.z;
+    const t = clamp(((x - o.x) * ax + (z - o.z) * az) / (ax * ax + az * az), 0, 1);
+    return Math.hypot(x - (o.x + ax * t), z - (o.z + az * t)) < 40;
+  }
+
+  mainHeight(x, z) {
     const n = this.noise, n2 = this.noise2;
     // Warp the coastline so the island is not a circle
     const wx = x + n2.fbm(x * 0.003, z * 0.003, 3) * 120;
     const wz = z + n2.fbm(x * 0.003 + 40, z * 0.003 - 17, 3) * 120;
-    const d = Math.hypot(wx, wz) / (HALF * 0.92);
+    const d = Math.hypot(wx, wz) / (MAIN_R * 0.92);
     const island = 1 - smoothstep(0.45, 1.0, d);
 
     const base = n.fbm(x * 0.0022, z * 0.0022, 5) * 15 + 12;
@@ -42,12 +132,7 @@ export class Terrain {
     const detail = n.noise2D(x * 0.04, z * 0.04) * 0.6 + n.noise2D(x * 0.13, z * 0.13) * 0.15;
 
     let h = (base + mountains) * island + detail;
-    h = h * island + (1 - island) * -22;
-    // Gentle beaches: flatten the band around sea level with a smooth
-    // blend, so there are no steps where the band starts and ends
-    const beach = smoothstep(-4, -0.5, h) * (1 - smoothstep(2.5, 6, h));
-    h += (h * 0.55 + 0.35 - h) * beach;
-    return h;
+    return h * island + (1 - island) * -22;
   }
 
   // Soften the lowlands: a few blur passes that fade out with altitude,
@@ -144,6 +229,8 @@ export class Terrain {
           col = mix(col, cSnow, snowW);
           // Wet sand / underwater darkening
           col *= mix(1.0, 0.6, 1.0 - smoothstep(-0.2, 0.6, vWPos.y));
+          // Light fades with depth, so the deep sea floor is dark
+          col *= mix(1.0, 0.1, smoothstep(-1.5, -16.0, vWPos.y));
           col *= mix(0.88, 1.08, macro.g);
           diffuseColor.rgb *= col;
         `)
@@ -204,4 +291,9 @@ export class Terrain {
 }
 
 const _n = new THREE.Vector3();
+// Smooth maximum: joins two height fields without a crease where they meet
+function smax(a, b, k) {
+  const h = clamp(0.5 + 0.5 * (a - b) / k, 0, 1);
+  return b + (a - b) * h + k * h * (1 - h);
+}
 export { CELL as TERRAIN_CELL, N as TERRAIN_N };

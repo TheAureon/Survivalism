@@ -60,6 +60,7 @@ export class Player {
   }
 
   respawn(spawn) {
+    this.raft = null;
     this.pos.copy(spawn);
     this.vel.set(0, 0, 0);
     this.fallStartY = spawn.y;
@@ -83,6 +84,8 @@ export class Player {
       this.pitch = clamp(this.pitch, -1.5, 1.5);
       this.lookDelta.set(input.mouse.dx, input.mouse.dy);
     } else this.lookDelta.set(0, 0);
+
+    if (this.raft) { this.ride(dt, input, stats); return; }
 
     // ---- movement input ----
     _fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -178,6 +181,36 @@ export class Player {
     this.updateBody(dt);
     this.updateCamera(dt);
     this.headUnderwater = this.camera.position.y < WATER_LEVEL - 0.05;
+  }
+
+  // On a raft: W/S paddle, A/D steer; the player stands on the deck
+  ride(dt, input, stats) {
+    const r = this.raft;
+    let thrust = (input.down('KeyW') ? 1 : 0) - (input.down('KeyS') ? 1 : 0);
+    const steer = (input.down('KeyA') ? 1 : 0) - (input.down('KeyD') ? 1 : 0);
+    if (this.sleeping) thrust = 0;
+    // Paddling is steady work: it slowly draws stamina, and an exhausted
+    // paddler barely makes way
+    if (thrust) { stats.stamina = Math.max(0, stats.stamina - 1.1 * dt); stats.staminaDelay = 0.6; }
+    const power = (stats.stamina > 1 ? 1 : 0.3) * Math.max(0.5, stats.speedFactor);
+    const scraped = r.paddle(dt, thrust, steer, power);
+    if (scraped) this.onScrape?.();
+    r.update(dt, 1);
+    this.pos.set(r.x, r.deckY, r.z);
+    this.vel.set(r.fwdX * r.speed, 0, r.fwdZ * r.speed);
+    this.onGround = true;
+    this.swimming = false;
+    this.sprinting = false;
+    this.fallStartY = this.pos.y;
+    this.speed = 0;
+    this.facing = r.yaw + Math.PI;
+    if (thrust) {
+      this.stepAcc += dt;
+      if (this.stepAcc > 1.1) { this.stepAcc = 0; this.onStep?.('water', false); }
+    }
+    this.updateBody(dt);
+    this.updateCamera(dt);
+    this.headUnderwater = false;
   }
 
   groundHeight(x, z) {

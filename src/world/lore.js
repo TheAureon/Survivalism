@@ -139,6 +139,7 @@ export class Lore {
     let best = null;
     for (let x = -HALF + 20; x < HALF - 20; x += 3) {
       for (let z = -HALF + 20; z < HALF - 20; z += 3) {
+        if (this.terrain.isletAt(x, z) || Math.hypot(x, z) > 470) continue; // main island only
         const y = this.h(x, z);
         if (y < 12 || (best && y <= best.y)) continue;
         if (rough(x, z, 4) < 2 && rough(x, z, 8) < 4.5) best = { x, z, y };

@@ -4,6 +4,7 @@
 import { Campfire } from './world/campfire.js';
 import { Shelter } from './world/shelter.js';
 import { Site } from './world/sites.js';
+import { Raft } from './world/raft.js';
 import { Animal } from './entities/animals.js';
 import { RECIPES, serializeItem, restoreItem } from './items.js';
 import { mulberry32 } from './noise.js';
@@ -12,7 +13,7 @@ const KEY = 'landfall-save';
 const VERSION = 1;
 // Bumped whenever the island's shape changes: plant indices and heights in
 // older saves no longer match, so those parts are re-fitted on load
-const TERRAIN = 2;
+const TERRAIN = 3;
 const STAT_KEYS = ['health', 'food', 'water', 'rest', 'stamina', 'maxStamina', 'bodyTemp', 'wetness'];
 
 export function readSave() {
@@ -66,6 +67,8 @@ function serialize(g) {
       cooking: f.cooking.map((c) => c.t), boiling: f.boiling ? { ...f.boiling } : null,
     })),
     shelters: g.shelters.map((s) => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw })),
+    rafts: g.rafts.map((r) => ({ x: r.x, z: r.z, yaw: r.yaw, riding: r === p.raft })),
+    islets: g.islets.serialize(),
     sites: g.sites.map((s) => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, yaw: s.yaw, have: { ...s.have } })),
     veg: g.veg.serialize(),
     animals: g.wildlife.animals.map((a) => ({
@@ -138,6 +141,13 @@ export function applySave(g, d) {
     return f;
   });
   g.beacon = g.campfires.find((f) => f.beacon) || g.beacon;
+  // Rafts (built on an older map they could end up on land: they stay put)
+  if (p.raft) p.raft = null;
+  for (const r of g.rafts) r.remove();
+  g.rafts = (d.rafts || []).map((s) => new Raft(g.scene, g.textures, g.terrain, s.x, s.z, s.yaw));
+  const riding = (d.rafts || []).findIndex((s) => s.riding);
+  if (riding >= 0) p.raft = g.rafts[riding];
+  g.islets.restore(d.islets);
   for (const s of g.shelters) g.scene.remove(s.group);
   g.shelters = d.shelters.map((s) => new Shelter(g.scene, g.textures, s.x, ground(s.x, s.y, s.z), s.z, s.yaw));
   for (const s of g.sites) s.remove();

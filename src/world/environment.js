@@ -96,17 +96,19 @@ export class Environment {
     // Deep seabed past the edge of the island's terrain, so the open sea
     // stays dark instead of showing the sky through the water.
     const bed = new THREE.Mesh(
-      new THREE.PlaneGeometry(WORLD_SIZE * 40, WORLD_SIZE * 40).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x041519 }),
+      new THREE.PlaneGeometry(12000, 12000, 48, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(0.045, 0.045, 0.04), roughness: 1 }),
     );
-    bed.position.y = -24;
+    bed.position.y = -22.6;
     scene.add(bed);
 
     this.update(0, new THREE.Vector3());
   }
 
   createWater(textures) {
-    const geo = new THREE.PlaneGeometry(WORLD_SIZE * 40, WORLD_SIZE * 40, 1, 1);
+    // It follows the camera; split into modest triangles, since one huge
+    // quad loses depth precision and swallows things floating at the surface
+    const geo = new THREE.PlaneGeometry(12000, 12000, 96, 96);
     geo.rotateX(-Math.PI / 2);
     const normal = textures.waterNormal;
     this.waterNormal2 = normal.clone();

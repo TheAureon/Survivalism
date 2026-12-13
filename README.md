@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open the URL that Vite prints (usually http://localhost:5173). The title screen flies slowly over the island while you read the Controls and Field notes panels; click **Begin** to start. Esc pauses and brings the same screen back.
+Open the URL that Vite prints (usually http://localhost:5173). The title screen moves through four slow shots (the shore, the islands from above, the old camp and a high orbit), changing every four minutes, while you read the Controls and Field notes panels; click **Begin** to start. Esc pauses and brings the same screen back.
 
 For a production build, run `npm run build`. The static site goes into `dist/`.
 
@@ -56,6 +56,29 @@ The coastal freighter *Calloway* goes down in a storm, far from any charted land
 - **The beacon:** her last page is at the old beacon ring on the summit. It takes 16 wood and a clear night. Light it after dark and keep it burning, and a passing boat will see it. You can keep exploring after the rescue.
 
 Press J to read the pages you have found. The journal also shows what to do next.
+
+## The islands
+
+The main island is one of six. Five smaller islands lie across the water around it, each with its own shape and a chest washed up on its shore.
+
+| Island | What it's like |
+|---|---|
+| **Low Cay** | Low and sandy. A long sand spit joins it to the main island; you can wade across, about waist deep at the deepest. |
+| **Gull Rock** | A steep stack of rock with a tall peak. |
+| **Pinewood Isle** | The largest, wooded and hilly. |
+| **Seal Skerry** | Small and rocky. |
+| **Driftwood Key** | Gentle and wooded. Its chest holds branches and rope, enough for repairs or another raft. |
+
+The first time you land on one, its name appears and the log counts how many you have reached.
+
+**Swimming** drains about 2.5 stamina a second, and you drown when stamina runs out, so you can swim roughly 100 m. Every island except Low Cay is farther out than that.
+
+**The raft** gets you across. Build it like a lean-to: choose Build, lay it out at the water's edge facing open water, bring 14 branches and 6 cordage, and work it with an axe (about 4 hours of game time). Then:
+- **[E]** boards the raft (also from the water) and steps off onto the nearest dry footing, or into the sea if there is none.
+- **[W]/[S]** paddle forward (about 3 m/s) or back slowly, and **[A]/[D]** steer.
+- Paddling slowly draws stamina. An exhausted paddler barely makes way, but you can rest on board.
+- The raft keeps you dry, but not from rain.
+- It scrapes to a stop when it runs onto a beach, and can always be pushed off back toward deeper water.
 
 ## Difficulty and first steps
 
@@ -175,7 +198,7 @@ src/
   audio.js             procedural WebAudio sound effects and ambience
   world/
     ground.js          items lying on the ground (dropped, overflow, death stash)
-    terrain.js         island height field, splat-blended terrain shader
+    terrain.js         archipelago height field (main island, outer islands, sand spit), terrain shader
     textures.js        procedural canvas textures (ground, bark, leaves, water normals)
     environment.js     sky and clouds, sun and moon, fog, stars, water, day/night
     weather.js         weather states, air temperature, rain particles
@@ -184,6 +207,8 @@ src/
     campfire.js        fires with fuel, cooking, boiling, particles and light
     shelter.js         lean-to shelter
     lore.js            the wreck, Marlow's camp, cairns, journal pages and the summit beacon
+    islets.js          the outer islands' names, washed-up chests and first-landing notes
+    raft.js            the log raft: model, floating, paddling and running aground
   entities/
     player.js          character controller and first/third-person camera
     character.js       blocky character (box limbs, rounded head) and first-person arm

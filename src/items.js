@@ -30,6 +30,7 @@ export const ITEMS = {
   torch: { name: 'Torch', size: [1, 2], stack: 1, weight: 0.5, tool: true, durability: 240, desc: 'Light and a little warmth. Burns ~4 hours in your hands.' },
   // Structures: built on site, never carried
   campfire: { name: 'Fire Ring', size: [2, 2], stack: 1, weight: 0, structure: true, desc: 'A ring of stones with a laid fire. Light it with a bow drill and tinder, or a burning torch.' },
+  raft: { name: 'Raft', size: [3, 3], stack: 1, weight: 0, structure: true, desc: 'Seven logs lashed under cross beams, with a paddle: carries you across open water.' },
   shelter: { name: 'Lean-to', size: [3, 3], stack: 1, weight: 0, structure: true, desc: 'A pole frame thatched with boughs: keeps rain off, blocks wind, good sleep.' },
   bow_drill: { name: 'Bow Drill', size: [1, 3], stack: 1, weight: 0.5, tool: true, durability: 12, desc: 'Bow, spindle and hearth board. With dry tinder and effort it makes an ember. Harder in wind and rain.' },
   bedroll: { name: 'Bedroll', size: [3, 2], stack: 1, weight: 2.5, desc: 'Sleep anywhere in relative comfort (must be carried).' },
@@ -63,6 +64,7 @@ export const RECIPES = [
   { out: 'fur_coat', time: 240, cost: { leather: 4, cordage: 3 }, tools: ['blade'] },
   { out: 'straw_hat', time: 60, cost: { fiber: 8, cordage: 1 }, note: 'Woven from long grass and lashed at the band.' },
   { out: 'fur_cap', time: 60, cost: { leather: 1, cordage: 1 }, tools: ['blade'] },
+  { out: 'raft', time: 240, cost: { wood: 14, cordage: 6 }, tools: ['axe'], build: true, note: "Built on site at the water's edge, facing open water. Logs are cut and notched with an axe." },
   { out: 'shelter', time: 120, cost: { wood: 9, cordage: 4, fiber: 6 }, tools: ['axe'], build: true, note: 'Built on site; poles are cut to length with an axe.' },
 ];
 
