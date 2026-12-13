@@ -49,6 +49,7 @@ function serialize(g) {
     skill: g.skill,
     difficulty: g.difficulty,
     progress: { goal: g.goals.index, made: [...g.made], felled: g.felled, rank: g.rank },
+    chronicle: g.chron?.serialize(),
     startHours: g.startHours ?? g.env.totalHours,
     story: {
       journal: [...g.journal], signal: g.signal, rescued: g.rescued,
@@ -89,6 +90,7 @@ export function applySave(g, d) {
     g.felled = d.progress.felled || 0;
     g.rank = d.progress.rank || 0;
   } else if (d.story.journal.includes('camp')) g.goals.index = 99; // an older save well past the basics
+  g.chron?.restore(d.chronicle);
   g.startHours = d.startHours;
   g.inv.restore(d.inv);
   const p = g.player;
