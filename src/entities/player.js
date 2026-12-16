@@ -250,11 +250,11 @@ export class Player {
     const shoulder = pivot.clone().addScaledVector(right, 0.55);
     let want = this.tpDistance;
     // March along the ray to find the first obstruction
-    for (let d = 0.5; d <= want; d += 0.25) {
+    for (let d = 0.5; d <= want + 0.5; d += 0.25) {
       const px = shoulder.x - dir.x * d, py = shoulder.y - dir.y * d, pz = shoulder.z - dir.z * d;
-      if (py < this.terrain.heightAt(px, pz) + 0.35) { want = Math.max(0.6, d - 0.3); break; }
-      const hits = this.veg.query(px, pz, 0.2, []);
-      if (hits.some((o) => o.radius > 0 && o.kind !== 'rock' && py < o.y + 6)) { want = Math.max(0.6, d - 0.3); break; }
+      if (py < this.terrain.heightAt(px, pz) + 0.35) { want = Math.min(want, Math.max(0.6, d - 0.3)); break; }
+      const hits = this.veg.query(px, pz, 4.5, _hits);
+      if (hits.some((o) => blocksCamera(o, px, py, pz))) { want = Math.min(want, Math.max(0.6, d - 0.3)); break; }
     }
     this.camDist += (want - this.camDist) * Math.min(1, dt * (want < this.camDist ? 20 : 4));
     cam.position.copy(shoulder).addScaledVector(dir, -this.camDist);
@@ -262,4 +262,20 @@ export class Player {
     if (cam.position.y < minY) cam.position.y = minY;
     cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
+}
+
+// Whether a point is inside a tree's trunk or its canopy of leaves
+const CANOPY = { pine: [2.5, 1.4, 10], oak: [3.0, 3.6, 8.6], birch: [1.7, 4.2, 8.6] };
+const _hits = [];
+function blocksCamera(o, x, y, z) {
+  if (o.radius <= 0 || o.kind === 'rock') return false;
+  const d = Math.hypot(o.x - x, o.z - z);
+  if (d < o.radius + 0.2 && y < o.y + 6 * o.scale) return true;
+  const c = CANOPY[o.kind];
+  if (!c) return false;
+  const lo = o.y + c[1] * o.scale, hi = o.y + c[2] * o.scale;
+  if (y < lo || y > hi) return false;
+  // Pines taper toward the top
+  const r = c[0] * o.scale * (o.kind === 'pine' ? 1 - (y - lo) / (hi - lo) * 0.7 : 1);
+  return d < r;
 }

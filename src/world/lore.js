@@ -78,8 +78,9 @@ export const PAGES = [
 
 export const BEACON_WOOD = 16;
 
-const wreckWood = new THREE.MeshStandardMaterial({ color: 0x3b2f24, roughness: 0.95 });
-const paleWood = new THREE.MeshStandardMaterial({ color: 0x6e5a44, roughness: 0.9 });
+// Sea-bleached timber, flat-shaded like the rest of the world
+const wreckWood = new THREE.MeshStandardMaterial({ color: 0x6f5e4c, roughness: 0.95, flatShading: true });
+const paleWood = new THREE.MeshStandardMaterial({ color: 0xa08d72, roughness: 0.9, flatShading: true });
 const cairnStone = new THREE.MeshStandardMaterial({ color: 0x77736b, roughness: 0.95, flatShading: true });
 const darkStone = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 1, flatShading: true });
 const paperMat = new THREE.MeshStandardMaterial({ color: 0xd9cba4, roughness: 0.85, side: THREE.DoubleSide });
@@ -224,14 +225,14 @@ export class Lore {
       const z = -6 + i * 1.5;
       const broken = i > 5;
       const r = 2.2 - Math.abs(z) * 0.08;
-      const rib = new THREE.TorusGeometry(r, 0.13, 5, 10, broken ? Math.PI * 0.55 : Math.PI);
+      const rib = new THREE.TorusGeometry(r, 0.2, 4, 9, broken ? Math.PI * 0.55 : Math.PI);
       const m = this.add(rib, wreckWood, 0, r * 0.95, z, 0, 0, Math.PI, g);
       if (broken) m.rotation.z = Math.PI + 0.5;
     }
     // A few strakes still nailed on along one side
-    for (let k = 0; k < 4; k++) {
-      const a = Math.PI * (1.15 + k * 0.1);
-      this.add(new THREE.BoxGeometry(0.1, 0.32, 8.5 - k), paleWood, Math.cos(a) * 2, 2.1 + Math.sin(a) * 2, -2 + k * 0.4, 0, 0, a + Math.PI / 2, g);
+    for (let k = 0; k < 7; k++) {
+      const a = Math.PI * (1.08 + k * 0.07);
+      this.add(new THREE.BoxGeometry(0.12, 0.4, 10 - k * 0.9), k % 2 ? paleWood : wreckWood, Math.cos(a) * 2, 2.1 + Math.sin(a) * 2, -2 + k * 0.4, 0, 0, a + Math.PI / 2, g);
     }
     // Stump of the mast
     this.add(new THREE.CylinderGeometry(0.17, 0.22, 4.5, 8), wreckWood, 0, 2.4, -2.5, 0.2, 0, 0.1, g);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createTextures } from './world/textures.js';
-import { Terrain, WATER_LEVEL } from './world/terrain.js';
+import { Terrain, WATER_LEVEL, WORLD_SIZE, TERRAIN_N } from './world/terrain.js';
 import { Environment, DAY_LENGTH } from './world/environment.js';
 import { Vegetation } from './world/vegetation.js';
 import { Grass } from './world/grass.js';
@@ -97,6 +97,7 @@ class Game {
     this.terrain = new Terrain(SEED, this.textures);
     this.scene.add(this.terrain.mesh);
     this.env = new Environment(r, this.scene, this.textures);
+    this.env.setTerrain(this.terrain.heightTexture, WORLD_SIZE, TERRAIN_N);
     this.grade = new Grade(r, this.scene, this.camera, { low });
     this.env.sun.shadow.camera.layers.enable(1); // first-person body still casts a shadow
     if (params.has('time')) this.env.time = parseFloat(params.get('time'));

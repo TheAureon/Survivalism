@@ -28,12 +28,13 @@ export class Shelter {
       const px = -1.15 + i * (2.3 / 7);
       add(new THREE.CylinderGeometry(0.035, 0.04, len, 5), pole, px, 0.8, -0.1, slope, 0, 0);
     }
-    // Bough roof: needle cards laid on the rafters
-    const roofMat = new THREE.MeshStandardMaterial({ map: textures.needles, alphaTest: 0.4, side: THREE.DoubleSide, color: 0x8aa070, roughness: 0.85 });
+    // Bough roof: overlapping slabs of green boughs, flat-shaded like the trees
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x4f7340, roughness: 0.85, flatShading: true });
+    const roofMat2 = new THREE.MeshStandardMaterial({ color: 0x3f6236, roughness: 0.85, flatShading: true });
     for (let r = 0; r < 4; r++) {
       for (let c = 0; c < 4; c++) {
         const t = (r + 0.5) / 4;
-        add(new THREE.PlaneGeometry(1.4, 1.1), roofMat,
+        add(new THREE.BoxGeometry(1.4, 1.1, 0.1), (r + c) % 2 ? roofMat : roofMat2,
           -0.95 + c * 0.63 + (Math.random() - 0.5) * 0.15,
           1.6 - t * 1.6 + 0.08,
           0.9 - t * 2.0 - 0.05,
@@ -41,11 +42,11 @@ export class Shelter {
       }
     }
     // Packed bark/leaf layer underneath so the roof is actually waterproof
-    const thatch = new THREE.MeshStandardMaterial({ color: 0x3d3a26, roughness: 1, side: THREE.DoubleSide });
+    const thatch = new THREE.MeshStandardMaterial({ color: 0x35472a, roughness: 1, side: THREE.DoubleSide });
     add(new THREE.PlaneGeometry(2.5, len), thatch, 0, 0.8, -0.1, slope, 0, 0);
     // Bed of boughs on the floor
-    const bed = new THREE.MeshStandardMaterial({ map: textures.needles, alphaTest: 0.4, side: THREE.DoubleSide, color: 0x6f7f58 });
-    for (let i = 0; i < 3; i++) add(new THREE.PlaneGeometry(1.7, 0.9), bed, (i - 1) * 0.5, 0.06, -0.1, -Math.PI / 2, 0, (Math.random() - 0.5) * 0.4);
+    const bed = new THREE.MeshStandardMaterial({ color: 0x5b7046, roughness: 0.95, flatShading: true });
+    for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(1.7, 0.9, 0.08), bed, (i - 1) * 0.5, 0.06, -0.1, -Math.PI / 2, 0, (Math.random() - 0.5) * 0.4);
     scene.add(this.group);
     this.radius = 0; // walk-in; posts are thin
   }

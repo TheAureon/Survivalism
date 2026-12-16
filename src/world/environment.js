@@ -112,27 +112,56 @@ export class Environment {
     geo.rotateX(-Math.PI / 2);
     const normal = textures.waterNormal;
     this.waterNormal2 = normal.clone();
+    this.waterUniforms = {
+      uHeight: { value: null }, uWorld: { value: 1 }, uTexN: { value: 1 },
+    };
     const mat = new THREE.MeshPhysicalMaterial({
-      color: 0x0d3b45,
-      roughness: 0.06,
+      color: 0xffffff,
+      roughness: 0.16,
       metalness: 0.0,
       normalMap: normal,
       normalScale: new THREE.Vector2(0.35, 0.35),
       transparent: true,
-      opacity: 0.86,
+      opacity: 1,
       ior: 1.33,
-      specularIntensity: 1,
-      envMapIntensity: 1.2,
+      specularIntensity: 0.55,
+      envMapIntensity: 0.55,
     });
     this.waterTime = { value: 0 };
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.tNormal2 = { value: this.waterNormal2 };
       shader.uniforms.uTime = this.waterTime;
+      Object.assign(shader.uniforms, this.waterUniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWaterPos;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWaterPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tNormal2;\nuniform float uTime;\nvarying vec3 vWaterPos;')
+        .replace('#include <common>', `#include <common>
+          uniform sampler2D tNormal2; uniform float uTime; varying vec3 vWaterPos;
+          uniform sampler2D uHeight; uniform float uWorld; uniform float uTexN;
+          float seaDepth(vec2 xz) {
+            vec2 uv = ((xz + uWorld * 0.5) / uWorld * (uTexN - 1.0) + 0.5) / uTexN;
+            if (uTexN < 2.0 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 30.0;
+            return -texture2D(uHeight, uv).r;
+          }
+          vec3 Lw(vec3 c) { return pow(c, vec3(2.2)); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          {
+            // Colour by depth: clear turquoise over the sand, deep blue offshore,
+            // and a band of foam that laps at the shore
+            float depth = seaDepth(vWaterPos.xz);
+            vec3 shallow = Lw(vec3(0.36, 0.78, 0.74));
+            vec3 mid = Lw(vec3(0.12, 0.47, 0.58));
+            vec3 deep = Lw(vec3(0.05, 0.19, 0.33));
+            vec3 wc = mix(shallow, mid, smoothstep(0.2, 2.5, depth));
+            wc = mix(wc, deep, smoothstep(2.5, 14.0, depth));
+            float n = texture2D(tNormal2, vWaterPos.xz * 0.05 + vec2(uTime * 0.01, 0.0)).r;
+            float lap = sin(uTime * 1.3 + depth * 9.0 + n * 6.0) * 0.5 + 0.5;
+            float foam = (1.0 - smoothstep(0.05, 0.32 + lap * 0.18, depth + (n - 0.5) * 0.2)) * step(-0.05, depth);
+            foam = max(foam, smoothstep(0.62, 0.7, n) * (1.0 - smoothstep(0.3, 0.9, depth)) * 0.6);
+            diffuseColor.rgb = mix(wc, vec3(0.92, 0.96, 0.97), clamp(foam, 0.0, 1.0));
+            diffuseColor.a = mix(mix(0.55, 0.93, smoothstep(0.0, 4.0, depth)), 1.0, foam);
+          }`)
         .replace('#include <normal_fragment_maps>', `
           vec2 wuv = vWaterPos.xz;
           vec3 n1 = texture2D( normalMap, wuv * 0.055 + vec2(uTime * 0.012, uTime * 0.006) ).xyz * 2.0 - 1.0;
@@ -145,6 +174,13 @@ export class Environment {
     mesh.position.y = WATER_LEVEL;
     mesh.receiveShadow = true;
     return mesh;
+  }
+
+  // The water reads the terrain's height map to colour itself by depth
+  setTerrain(heightTexture, world, n) {
+    this.waterUniforms.uHeight.value = heightTexture;
+    this.waterUniforms.uWorld.value = world;
+    this.waterUniforms.uTexN.value = n;
   }
 
   get hours() { return (this.time * 24) % 24; }
@@ -211,13 +247,14 @@ export class Environment {
     this.ambientColor.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
 
     // Fog colour approximates the sky at the horizon
-    const fogDay = _c1.setRGB(0.58, 0.7, 0.86);
+    const fogDay = _c1.setRGB(0.6, 0.73, 0.86);
     const fogSunset = _c2.setRGB(0.92, 0.62, 0.42);
     const fogNight = _c3.setRGB(0.025, 0.035, 0.07);
     const fc = this.scene.fog.color;
     fc.copy(fogDay).lerp(fogSunset, golden * 0.85);
     fc.lerp(fogNight, 1 - daylight);
-    this.scene.fog.density = lerp(0.003, 0.0016, daylight) * (w ? w.cur.fog : 1);
+    // Fairly strong haze: distant hills and islands fall back in soft layers
+    this.scene.fog.density = lerp(0.003, 0.0022, daylight) * (w ? w.cur.fog : 1);
     if (w) {
       // Grey the fog under heavy cloud
       fc.lerp(_c1.setRGB(0.42, 0.45, 0.48).multiplyScalar(0.15 + daylight * 0.85), clamp01(w.cur.cloud - 0.5) * 1.4);
@@ -231,13 +268,13 @@ export class Environment {
     // Exposure: let the eye adapt a bit at night
     const gloom = w ? clamp01((w.cur.cloud - 0.45) / 0.55) : 0;
     this.renderer.toneMappingExposure = lerp(1.1, 0.74, daylight) * lerp(1, 0.68, gloom) * (1 + twilight * 0.35);
-    u.rayleigh.value = eu.rayleigh.value = lerp(1.6, 0.5, gloom);
+    u.rayleigh.value = eu.rayleigh.value = lerp(2.4, 0.5, gloom);
     this.overcast.position.copy(focus);
     this.overcastMat.opacity = gloom * 0.9;
     this.overcastMat.color.setRGB(0.5, 0.53, 0.56).multiplyScalar(0.06 + daylight * 0.94);
     this.starMat.opacity *= 1 - gloom;
     this.moon.material.opacity *= 1 - gloom;
-    u.turbidity.value = eu.turbidity.value = lerp(4, 12, gloom);
+    u.turbidity.value = eu.turbidity.value = lerp(2.4, 12, gloom);
 
     // Re-bake environment map every few seconds
     this.envTimer -= dt;
@@ -257,10 +294,11 @@ export class Environment {
       .lerp(_c1.setRGB(1.06, 0.98, 0.88), golden)     // warm low sun
       .lerp(_c1.setRGB(0.86, 0.94, 1.12), night * 0.9) // moonlit blue
       .lerp(_c1.setRGB(0.97, 1.0, 1.03), gloom * 0.7); // cool overcast
-    G.shadow.setRGB(0.004, 0.006, 0.014).lerp(_c1.setRGB(0.03, 0.0, 0.04), golden).lerp(_c1.setRGB(0.0, 0.01, 0.045), night);
-    G.high.setRGB(0.012, 0.008, -0.01).lerp(_c1.setRGB(0.04, 0.015, -0.025), golden).multiplyScalar(1 - night);
-    G.sat = lerp(1.14, 0.72, night) * lerp(1, 0.85, gloom) + golden * 0.08;
-    G.contrast = lerp(0.2, 0.1, night) * lerp(1, 0.6, gloom);
+    // Cool shadows, warm light: the split that makes a painted landscape glow
+    G.shadow.setRGB(0.006, 0.012, 0.03).lerp(_c1.setRGB(0.035, 0.005, 0.05), golden).lerp(_c1.setRGB(0.0, 0.012, 0.05), night);
+    G.high.setRGB(0.025, 0.012, -0.016).lerp(_c1.setRGB(0.045, 0.016, -0.03), golden).multiplyScalar(1 - night);
+    G.sat = lerp(1.08, 0.72, night) * lerp(1, 0.85, gloom) + golden * 0.06;
+    G.contrast = lerp(0.17, 0.1, night) * lerp(1, 0.6, gloom);
     G.vignette = lerp(0.28, 0.45, night);
 
     this.water.position.x = Math.round(focus.x / 50) * 50;

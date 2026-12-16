@@ -5,6 +5,23 @@ import { SimplexNoise, mulberry32, smoothstep, clamp } from '../noise.js';
 export const WORLD_SIZE = 1600;
 export const HALF = WORLD_SIZE / 2;
 export const SEGMENTS = 768;
+// The ground's palette, shared with the grass so blades match the soil they
+// grow from. Colours are linear; L() converts from sRGB hex-style values.
+export const GROUND_GLSL = /* glsl */`
+  vec3 L(vec3 c) { return pow(c, vec3(2.2)); }
+  vec3 groundGrass(vec2 xz, sampler2D tMacro) {
+    vec3 macro = texture2D(tMacro, xz * 0.0021).rgb;
+    vec3 macro2 = texture2D(tMacro, xz * 0.011).rgb;
+    vec3 deep = L(vec3(0.27, 0.40, 0.17));
+    vec3 mid = L(vec3(0.38, 0.53, 0.22));
+    vec3 dry = L(vec3(0.52, 0.60, 0.28));
+    vec3 c = mix(deep, mid, smoothstep(0.38, 0.62, macro.r));
+    c = mix(c, dry, smoothstep(0.55, 0.78, macro.b) * 0.55);
+    c *= mix(0.9, 1.08, macro2.g);
+    return c;
+  }
+`;
+
 // The main island keeps the size it had before the outer islands were added
 const MAIN_R = 460;
 export const WATER_LEVEL = 0;
@@ -24,6 +41,7 @@ export class Terrain {
       }
     }
     this.smooth();
+    this.macroTex = textures?.macro;
     this.mesh = this.buildMesh(textures);
     this.heightTexture = this.buildHeightTexture();
   }
@@ -201,37 +219,43 @@ export class Terrain {
         .replace('#include <common>', `#include <common>
           varying vec3 vWPos; varying vec3 vWNorm;
           uniform sampler2D tGrass, tDirt, tRock, tSand, tSnow, tMacro;
+          ${GROUND_GLSL}
           vec3 tri(sampler2D t, vec2 uv) {
             // two scales mixed to hide tiling
             return mix(texture2D(t, uv).rgb, texture2D(t, uv * 0.21 + 0.37).rgb, 0.35);
           }`)
         .replace('#include <map_fragment>', `
+          // Clean colour fields with only a faint trace of texture: painterly,
+          // not photographic
           vec2 uv = vWPos.xz * 0.22;
           vec3 macro = texture2D(tMacro, vWPos.xz * 0.0021).rgb;
           vec3 macro2 = texture2D(tMacro, vWPos.xz * 0.013).rgb;
           float slope = 1.0 - normalize(vWNorm).y;
           float h = vWPos.y + (macro2.g - 0.5) * 1.5;
+          float grain = dot(tri(tGrass, uv), vec3(0.333));
+          float stone = dot(tri(tRock, vWPos.xz * 0.06 + vec2(0.0, vWPos.y * 0.06)), vec3(0.333));
 
-          vec3 cGrass = tri(tGrass, uv) * mix(vec3(0.86, 1.0, 0.68), vec3(1.12, 1.04, 0.74), macro.r);
-          vec3 cDirt = tri(tDirt, uv);
-          vec3 cRock = tri(tRock, vWPos.xz * 0.09 + vec2(0.0, vWPos.y * 0.09));
-          vec3 cSand = tri(tSand, uv * 0.7);
-          vec3 cSnow = texture2D(tSnow, uv).rgb;
+          vec3 cGrass = groundGrass(vWPos.xz, tMacro);
+          vec3 cDirt = L(vec3(0.50, 0.39, 0.27));
+          vec3 cRock = mix(L(vec3(0.42, 0.40, 0.37)), L(vec3(0.62, 0.59, 0.53)), smoothstep(0.25, 0.6, stone));
+          vec3 cSand = L(vec3(0.89, 0.81, 0.62));
+          vec3 cSnow = L(vec3(0.93, 0.95, 0.97));
 
           vec3 col = cGrass;
-          float dirtW = smoothstep(0.62, 0.8, macro2.b) * 0.55 + smoothstep(0.2, 0.32, slope);
+          float dirtW = smoothstep(0.66, 0.82, macro2.b) * 0.5 + smoothstep(0.22, 0.32, slope);
           col = mix(col, cDirt, clamp(dirtW, 0.0, 1.0));
-          float rockW = smoothstep(0.32, 0.48, slope + (macro2.r - 0.5) * 0.2) + smoothstep(48.0, 62.0, h) * 0.6;
+          // Rock comes in with crisp edges, like painted cliff faces
+          float rockW = smoothstep(0.36, 0.42, slope + (macro2.r - 0.5) * 0.2) + smoothstep(48.0, 60.0, h) * 0.6;
           col = mix(col, cRock, clamp(rockW, 0.0, 1.0));
-          float sandW = 1.0 - smoothstep(0.7, 1.7, h);
+          float sandW = 1.0 - smoothstep(0.9, 1.4, h);
           col = mix(col, cSand, sandW);
-          float snowW = smoothstep(68.0, 80.0, h) * (1.0 - smoothstep(0.35, 0.6, slope));
+          float snowW = smoothstep(68.0, 74.0, h) * (1.0 - smoothstep(0.4, 0.5, slope));
           col = mix(col, cSnow, snowW);
+          col *= 0.9 + grain * 0.25;
           // Wet sand / underwater darkening
           col *= mix(1.0, 0.6, 1.0 - smoothstep(-0.2, 0.6, vWPos.y));
           // Light fades with depth, so the deep sea floor is dark
           col *= mix(1.0, 0.1, smoothstep(-1.5, -16.0, vWPos.y));
-          col *= mix(0.88, 1.08, macro.g);
           diffuseColor.rgb *= col;
         `)
         .replace('#include <roughnessmap_fragment>', `

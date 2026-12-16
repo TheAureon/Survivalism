@@ -4,6 +4,16 @@ A 3D survival game that runs in the browser, built with [three.js](https://three
 
 You can play in **first person** or **third person**. Press `V` to switch.
 
+## Art direction
+
+Landfall uses a stylized low-poly look, in the spirit of painterly exploration and survival games, and it matches the blocky survivor:
+
+- **Shapes:** trees, bushes, rocks, the wreck and the lean-to are chunky flat-shaded solids. Each is painted with vertex colours, darker underneath and lit on top, and every tree or rock gets a slightly different shade.
+- **Ground:** clean fields of colour (deep and dry greens, sand, warm grey rock, snow) with only a trace of texture.
+- **Grass:** short tufts that take their colour from the ground beneath them.
+- **Water:** coloured by its real depth, from clear turquoise over sand to deep blue offshore, with foam where it meets the shore.
+- **Light and air:** warm light with cool shadows in the colour grade, and haze that sets distant hills and islands back in soft layers.
+
 ## Run it
 
 ```bash

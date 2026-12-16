@@ -2,7 +2,7 @@
 // reads terrain height/density from a texture, so it never needs rebuilding.
 import * as THREE from 'three';
 import { mulberry32 } from '../noise.js';
-import { WORLD_SIZE, TERRAIN_N } from './terrain.js';
+import { WORLD_SIZE, TERRAIN_N, GROUND_GLSL } from './terrain.js';
 
 const vertexShader = /* glsl */`
   attribute vec3 offset;
@@ -40,9 +40,9 @@ const vertexShader = /* glsl */`
     float gust = sin(uTime * 1.6 + p.x * 0.11 + p.y * 0.07) * 0.5 + 0.5;
     gust = gust * gust * 0.6 + sin(uTime * 4.0 + rnd.x * 30.0) * 0.06;
     float bend = (gust + rnd.w * 0.25) * position.y * position.y;
-    pos.x += bend * 0.55 * s;
-    pos.z += bend * 0.25 * s;
-    pos.y -= bend * 0.2 * s;
+    pos.x += bend * 0.24 * s;
+    pos.z += bend * 0.11 * s;
+    pos.y -= bend * 0.08 * s;
 
     vec3 world = vec3(p.x, hd.r - 0.03, p.y) + pos;
     vWorld = world;
@@ -60,23 +60,26 @@ const fragmentShader = /* glsl */`
   uniform vec3 fogColor;
   uniform float fogDensity;
   uniform vec3 uCam;
+  uniform sampler2D tMacro;
   varying float vY;
   varying float vVar;
   varying vec3 vWorld;
   varying vec3 vNormal;
+  ${GROUND_GLSL}
 
   void main() {
-    // Albedo close to the ground's grass texture; tips are lighter and some
-    // blades are drier
-    vec3 base = mix(vec3(0.04, 0.075, 0.025), vec3(0.12, 0.25, 0.06), vY);
-    base = mix(base, vec3(0.24, 0.24, 0.1), vVar * vY * 0.45);
+    // The ground's own colour at the root, a little lighter and warmer at
+    // the tip, so the field melts into the soil instead of sitting on it
+    vec3 ground = groundGrass(vWorld.xz, tMacro);
+    vec3 base = mix(ground * 0.95, ground * vec3(1.2, 1.2, 1.08), vY);
+    base = mix(base, ground * vec3(1.25, 1.18, 0.92), vVar * vY * 0.3);
     float ndl = max(dot(vNormal, uLightDir), 0.0) * 0.75 + 0.25;
     // Translucency when looking toward the light
     vec3 viewDir = normalize(vWorld - uCam);
-    float sss = pow(max(dot(viewDir, uLightDir), 0.0), 4.0) * vY * 0.6;
+    float sss = pow(max(dot(viewDir, uLightDir), 0.0), 4.0) * vY * 0.3;
     // Lambert like the rest of the scene: light / PI, with the blade's
     // lower part sitting in the shade of the others
-    float occl = mix(0.45, 1.0, vY);
+    float occl = mix(0.85, 1.0, vY);
     vec3 col = base * (uLightColor * (ndl + sss) + uAmbient) * occl;
     float d = length(vWorld - uCam);
     float f = 1.0 - exp(-fogDensity * fogDensity * d * d);
@@ -88,7 +91,7 @@ const fragmentShader = /* glsl */`
 `;
 
 export class Grass {
-  constructor(scene, terrain, { count = 90000, half = 38 } = {}) {
+  constructor(scene, terrain, { count = 130000, half = 38 } = {}) {
     const rand = mulberry32(42);
     // A blade: tapered strip with 4 segments
     const segs = 4;
@@ -96,7 +99,7 @@ export class Grass {
     const idx = [];
     for (let i = 0; i <= segs; i++) {
       const t = i / segs;
-      const w = 0.05 * (1 - t * 0.9);
+      const w = 0.065 * (1 - t * 0.92);
       posArr.push(-w, t * 0.7, 0, w, t * 0.7, 0);
     }
     for (let i = 0; i < segs; i++) {
@@ -137,9 +140,11 @@ export class Grass {
       fogColor: { value: new THREE.Color() },
       fogDensity: { value: 0.002 },
       uCam: { value: new THREE.Vector3() },
+      tMacro: { value: terrain.macroTex },
     };
     const mat = new THREE.ShaderMaterial({
-      vertexShader: vertexShader.replace('vec3 pos = position;', 'vec3 pos = position; pos.y *= 0.75;'),
+      // Ankle to knee high: enough to move in the wind, never enough to hide the ground
+      vertexShader: vertexShader.replace('vec3 pos = position;', 'vec3 pos = position; pos.y *= 0.4;'),
       fragmentShader,
       uniforms: this.uniforms,
       side: THREE.DoubleSide,
