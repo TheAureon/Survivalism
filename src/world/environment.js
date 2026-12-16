@@ -267,7 +267,7 @@ export class Environment {
 
     // Exposure: let the eye adapt a bit at night
     const gloom = w ? clamp01((w.cur.cloud - 0.45) / 0.55) : 0;
-    this.renderer.toneMappingExposure = lerp(1.1, 0.74, daylight) * lerp(1, 0.68, gloom) * (1 + twilight * 0.35);
+    this.renderer.toneMappingExposure = lerp(1.18, 0.88, daylight) * lerp(1, 0.68, gloom) * (1 + twilight * 0.35);
     u.rayleigh.value = eu.rayleigh.value = lerp(1.7, 0.5, gloom);
     this.overcast.position.copy(focus);
     this.overcastMat.opacity = gloom * 0.9;
