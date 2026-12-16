@@ -71,7 +71,7 @@ const fragmentShader = /* glsl */`
     // The ground's own colour at the root, a little lighter and warmer at
     // the tip, so the field melts into the soil instead of sitting on it
     vec3 ground = groundGrass(vWorld.xz, tMacro);
-    vec3 base = mix(ground * 0.95, ground * vec3(1.2, 1.2, 1.08), vY);
+    vec3 base = mix(ground * 0.95, ground * vec3(1.12, 1.12, 1.1), vY);
     base = mix(base, ground * vec3(1.25, 1.18, 0.92), vVar * vY * 0.3);
     float ndl = max(dot(vNormal, uLightDir), 0.0) * 0.75 + 0.25;
     // Translucency when looking toward the light

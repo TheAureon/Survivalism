@@ -12,9 +12,9 @@ export const GROUND_GLSL = /* glsl */`
   vec3 groundGrass(vec2 xz, sampler2D tMacro) {
     vec3 macro = texture2D(tMacro, xz * 0.0021).rgb;
     vec3 macro2 = texture2D(tMacro, xz * 0.011).rgb;
-    vec3 deep = L(vec3(0.27, 0.40, 0.17));
-    vec3 mid = L(vec3(0.38, 0.53, 0.22));
-    vec3 dry = L(vec3(0.52, 0.60, 0.28));
+    vec3 deep = L(vec3(0.29, 0.37, 0.22));
+    vec3 mid = L(vec3(0.4, 0.48, 0.29));
+    vec3 dry = L(vec3(0.53, 0.55, 0.36));
     vec3 c = mix(deep, mid, smoothstep(0.38, 0.62, macro.r));
     c = mix(c, dry, smoothstep(0.55, 0.78, macro.b) * 0.55);
     c *= mix(0.9, 1.08, macro2.g);
@@ -238,7 +238,7 @@ export class Terrain {
           vec3 cGrass = groundGrass(vWPos.xz, tMacro);
           vec3 cDirt = L(vec3(0.50, 0.39, 0.27));
           vec3 cRock = mix(L(vec3(0.42, 0.40, 0.37)), L(vec3(0.62, 0.59, 0.53)), smoothstep(0.25, 0.6, stone));
-          vec3 cSand = L(vec3(0.89, 0.81, 0.62));
+          vec3 cSand = L(vec3(0.84, 0.79, 0.66));
           vec3 cSnow = L(vec3(0.93, 0.95, 0.97));
 
           vec3 col = cGrass;

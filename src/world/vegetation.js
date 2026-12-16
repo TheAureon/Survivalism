@@ -29,6 +29,12 @@ const PAL = {
   bush: new THREE.Color(0x3c6229), bushTop: new THREE.Color(0x77a043),
   rock: new THREE.Color(0x857f74), rockDark: new THREE.Color(0x5e5a54), moss: new THREE.Color(0x6b7a3e),
 };
+// Mute the foliage: pull every colour part of the way towards its own grey
+for (const c of Object.values(PAL)) {
+  const hsl = {};
+  c.getHSL(hsl);
+  c.setHSL(hsl.h, hsl.s * 0.62, hsl.l);
+}
 
 // Non-indexed with position, normal and colour only, so parts can be merged
 function solid(geo) {

@@ -150,9 +150,9 @@ export class Environment {
             // Colour by depth: clear turquoise over the sand, deep blue offshore,
             // and a band of foam that laps at the shore
             float depth = seaDepth(vWaterPos.xz);
-            vec3 shallow = Lw(vec3(0.36, 0.78, 0.74));
-            vec3 mid = Lw(vec3(0.12, 0.47, 0.58));
-            vec3 deep = Lw(vec3(0.05, 0.19, 0.33));
+            vec3 shallow = Lw(vec3(0.46, 0.68, 0.66));
+            vec3 mid = Lw(vec3(0.2, 0.42, 0.5));
+            vec3 deep = Lw(vec3(0.09, 0.2, 0.3));
             vec3 wc = mix(shallow, mid, smoothstep(0.2, 2.5, depth));
             wc = mix(wc, deep, smoothstep(2.5, 14.0, depth));
             float n = texture2D(tNormal2, vWaterPos.xz * 0.05 + vec2(uTime * 0.01, 0.0)).r;
@@ -247,7 +247,7 @@ export class Environment {
     this.ambientColor.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
 
     // Fog colour approximates the sky at the horizon
-    const fogDay = _c1.setRGB(0.6, 0.73, 0.86);
+    const fogDay = _c1.setRGB(0.66, 0.72, 0.78);
     const fogSunset = _c2.setRGB(0.92, 0.62, 0.42);
     const fogNight = _c3.setRGB(0.025, 0.035, 0.07);
     const fc = this.scene.fog.color;
@@ -268,7 +268,7 @@ export class Environment {
     // Exposure: let the eye adapt a bit at night
     const gloom = w ? clamp01((w.cur.cloud - 0.45) / 0.55) : 0;
     this.renderer.toneMappingExposure = lerp(1.1, 0.74, daylight) * lerp(1, 0.68, gloom) * (1 + twilight * 0.35);
-    u.rayleigh.value = eu.rayleigh.value = lerp(2.4, 0.5, gloom);
+    u.rayleigh.value = eu.rayleigh.value = lerp(1.7, 0.5, gloom);
     this.overcast.position.copy(focus);
     this.overcastMat.opacity = gloom * 0.9;
     this.overcastMat.color.setRGB(0.5, 0.53, 0.56).multiplyScalar(0.06 + daylight * 0.94);
@@ -297,7 +297,7 @@ export class Environment {
     // Cool shadows, warm light: the split that makes a painted landscape glow
     G.shadow.setRGB(0.006, 0.012, 0.03).lerp(_c1.setRGB(0.035, 0.005, 0.05), golden).lerp(_c1.setRGB(0.0, 0.012, 0.05), night);
     G.high.setRGB(0.025, 0.012, -0.016).lerp(_c1.setRGB(0.045, 0.016, -0.03), golden).multiplyScalar(1 - night);
-    G.sat = lerp(1.08, 0.72, night) * lerp(1, 0.85, gloom) + golden * 0.06;
+    G.sat = lerp(0.82, 0.62, night) * lerp(1, 0.85, gloom) + golden * 0.04;
     G.contrast = lerp(0.17, 0.1, night) * lerp(1, 0.6, gloom);
     G.vignette = lerp(0.28, 0.45, night);
 
