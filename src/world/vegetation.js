@@ -22,7 +22,7 @@ const _c = new THREE.Color();
 const PAL = {
   bark: new THREE.Color(0x5b4331),
   barkDark: new THREE.Color(0x3d2d22),
-  pine: new THREE.Color(0x2f5a43), pineTop: new THREE.Color(0x5d8a55),
+  pine: new THREE.Color(0x30553a), pineTop: new THREE.Color(0x62874f),
   oak: new THREE.Color(0x46702c), oakTop: new THREE.Color(0x93b24c),
   birchLeaf: new THREE.Color(0x6f8f33), birchLeafTop: new THREE.Color(0xc2cd5f),
   birchBark: new THREE.Color(0xe7e1d3), birchMark: new THREE.Color(0x3a3532),

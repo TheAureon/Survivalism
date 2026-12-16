@@ -27,7 +27,7 @@ const vertexShader = /* glsl */`
     float dist = length(p - c);
     float fade = 1.0 - smoothstep(uHalf * 0.55, uHalf * 0.95, dist);
     float keep = step(rnd.z, hd.g);           // density mask
-    float s = fade * keep * (0.55 + rnd.y * 0.75);
+    float s = fade * keep * (0.45 + rnd.y * 0.55);
 
     vec3 pos = position;
     pos.y *= s;
@@ -71,9 +71,9 @@ const fragmentShader = /* glsl */`
     // The ground's own colour at the root, a little lighter and warmer at
     // the tip, so the field melts into the soil instead of sitting on it
     vec3 ground = groundGrass(vWorld.xz, tMacro);
-    vec3 base = mix(ground * 0.95, ground * vec3(1.12, 1.12, 1.1), vY);
-    base = mix(base, ground * vec3(1.25, 1.18, 0.92), vVar * vY * 0.3);
-    float ndl = max(dot(vNormal, uLightDir), 0.0) * 0.75 + 0.25;
+    vec3 base = mix(ground * 0.88, ground * vec3(1.16, 1.16, 1.1), vY);
+    base = mix(base, ground * vec3(1.18, 1.14, 0.96), vVar * vY * 0.25);
+    float ndl = max(dot(vNormal, uLightDir), 0.0) * 0.6 + 0.4;
     // Translucency when looking toward the light
     vec3 viewDir = normalize(vWorld - uCam);
     float sss = pow(max(dot(viewDir, uLightDir), 0.0), 4.0) * vY * 0.3;
@@ -99,7 +99,7 @@ export class Grass {
     const idx = [];
     for (let i = 0; i <= segs; i++) {
       const t = i / segs;
-      const w = 0.065 * (1 - t * 0.92);
+      const w = 0.05 * (1 - t * 0.92);
       posArr.push(-w, t * 0.7, 0, w, t * 0.7, 0);
     }
     for (let i = 0; i < segs; i++) {

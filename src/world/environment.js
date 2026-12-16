@@ -216,7 +216,7 @@ export class Environment {
       this.lightDir.copy(this.sunDir);
       // Warm white at midday, deep gold near the horizon
       this.lightColor.setRGB(1, lerp(0.95, 0.58, warm), lerp(0.86, 0.3, warm));
-      this.sun.intensity = 3.4 * smoothstep(-0.05, 0.12, sunH) * (w ? w.cur.sun : 1);
+      this.sun.intensity = 4.0 * smoothstep(-0.05, 0.12, sunH) * (w ? w.cur.sun : 1);
     } else {
       this.lightDir.copy(moonDir);
       this.lightColor.setRGB(0.5, 0.62, 1.0);
@@ -240,8 +240,8 @@ export class Environment {
     const golden = warm * daylight;
     // Twilight: the sky still glows after the sun drops, so lift the fill
     const twilight = smoothstep(-0.2, 0.0, sunH) * (1 - smoothstep(0.05, 0.3, sunH));
-    this.hemi.intensity = (lerp(0.22, 0.62, daylight) + twilight * 0.35) * (w ? lerp(1, 0.85, w.cur.cloud) : 1);
-    this.hemi.color.setRGB(lerp(0.32, 0.78, daylight), lerp(0.4, 0.84, daylight), lerp(0.75, 0.94, daylight))
+    this.hemi.intensity = (lerp(0.22, 0.6, daylight) + twilight * 0.35) * (w ? lerp(1, 0.85, w.cur.cloud) : 1);
+    this.hemi.color.setRGB(lerp(0.32, 0.84, daylight), lerp(0.4, 0.86, daylight), lerp(0.75, 0.9, daylight))
       .lerp(_c1.setRGB(1.0, 0.7, 0.55), Math.max(golden, twilight) * 0.5);
     this.hemi.groundColor.setRGB(lerp(0.08, 0.36, daylight), lerp(0.08, 0.32, daylight), lerp(0.1, 0.2, daylight));
     this.ambientColor.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
@@ -254,7 +254,7 @@ export class Environment {
     fc.copy(fogDay).lerp(fogSunset, golden * 0.85);
     fc.lerp(fogNight, 1 - daylight);
     // Fairly strong haze: distant hills and islands fall back in soft layers
-    this.scene.fog.density = lerp(0.003, 0.0022, daylight) * (w ? w.cur.fog : 1);
+    this.scene.fog.density = lerp(0.003, 0.0016, daylight) * (w ? w.cur.fog : 1);
     if (w) {
       // Grey the fog under heavy cloud
       fc.lerp(_c1.setRGB(0.42, 0.45, 0.48).multiplyScalar(0.15 + daylight * 0.85), clamp01(w.cur.cloud - 0.5) * 1.4);
@@ -284,7 +284,7 @@ export class Environment {
       if (this.envRT) this.envRT.dispose();
       this.envRT = rt;
       this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = lerp(0.05, 0.26, daylight);
+      this.scene.environmentIntensity = lerp(0.03, 0.09, daylight);
     }
 
     // Colour grade by time of day and weather
@@ -295,11 +295,11 @@ export class Environment {
       .lerp(_c1.setRGB(0.86, 0.94, 1.12), night * 0.9) // moonlit blue
       .lerp(_c1.setRGB(0.97, 1.0, 1.03), gloom * 0.7); // cool overcast
     // Cool shadows, warm light: the split that makes a painted landscape glow
-    G.shadow.setRGB(0.006, 0.012, 0.03).lerp(_c1.setRGB(0.035, 0.005, 0.05), golden).lerp(_c1.setRGB(0.0, 0.012, 0.05), night);
+    G.shadow.setRGB(0.006, 0.008, 0.016).lerp(_c1.setRGB(0.035, 0.005, 0.05), golden).lerp(_c1.setRGB(0.0, 0.012, 0.05), night);
     G.high.setRGB(0.025, 0.012, -0.016).lerp(_c1.setRGB(0.045, 0.016, -0.03), golden).multiplyScalar(1 - night);
-    G.sat = lerp(0.82, 0.62, night) * lerp(1, 0.85, gloom) + golden * 0.04;
-    G.contrast = lerp(0.17, 0.1, night) * lerp(1, 0.6, gloom);
-    G.vignette = lerp(0.28, 0.45, night);
+    G.sat = lerp(0.9, 0.64, night) * lerp(1, 0.85, gloom) + golden * 0.04;
+    G.contrast = lerp(0.2, 0.1, night) * lerp(1, 0.6, gloom);
+    G.vignette = lerp(0.16, 0.4, night);
 
     this.water.position.x = Math.round(focus.x / 50) * 50;
     this.water.position.z = Math.round(focus.z / 50) * 50;
