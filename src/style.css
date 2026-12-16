@@ -385,3 +385,11 @@ img.gi { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 
 /* Fade through black between title shots */
 .title.ready.cut .title-veil { opacity: 1; transition: opacity 1s ease; }
+
+/* ---------- Map ---------- */
+#map { position: fixed; inset: 0; z-index: 15; display: flex; align-items: center; justify-content: center; background: rgba(5,7,6,0.6); }
+#map.hidden { display: none; }
+.map-sheet { padding: 22px 22px 12px; border-radius: 3px; box-shadow: 0 30px 80px rgba(0,0,0,0.6);
+  background: radial-gradient(ellipse at 40% 30%, #efe3c4 0%, #e2d2aa 60%, #c9b484 100%); }
+#map-canvas { display: block; width: min(76vh, 86vw); height: min(76vh, 86vw); image-rendering: auto; border: 1px solid #8a7550; }
+.map-foot { display: flex; justify-content: space-between; margin-top: 9px; font-family: 'Iowan Old Style', Palatino, Georgia, serif; font-style: italic; font-size: 14px; color: #5b4a30; }

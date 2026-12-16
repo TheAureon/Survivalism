@@ -1,4 +1,4 @@
-// Wildlife: deer (flee) and wolves (hunt), with procedural quadruped models.
+// Wildlife: deer and rabbits (flee) and wolves (hunt), with procedural quadruped models.
 import * as THREE from 'three';
 import { HALF, WATER_LEVEL } from '../world/terrain.js';
 import { mulberry32 } from '../noise.js';
@@ -6,7 +6,11 @@ import { mulberry32 } from '../noise.js';
 const SPECIES = {
   deer: {
     color: 0x8a5d3b, belly: 0xd9c2a0, scale: 1.0, bodyLen: 0.95, legLen: 0.78, hp: 40,
-    walk: 1.4, run: 9.5, sense: 22, meat: 3, hide: 2,
+    walk: 1.4, run: 9.5, sense: 22, meat: 3, hide: 2, prey: true,
+  },
+  rabbit: {
+    color: 0x8f7a62, belly: 0xe8dfcf, scale: 0.42, bodyLen: 0.45, legLen: 0.32, hp: 8,
+    walk: 1.2, run: 8.5, sense: 12, meat: 1, hide: 0, prey: true, hop: true,
   },
   wolf: {
     color: 0x5f5a55, belly: 0xa8a29a, scale: 0.8, bodyLen: 0.9, legLen: 0.6, hp: 55,
@@ -43,19 +47,20 @@ function buildQuadruped(kind, rand) {
   const neck = new THREE.Group();
   neck.position.set(0, 0.1, sp.bodyLen / 2 + 0.1);
   body.add(neck);
-  const neckLen = kind === 'deer' ? 0.5 : 0.25;
+  const rabbit = kind === 'rabbit';
+  const neckLen = kind === 'deer' ? 0.5 : rabbit ? 0.08 : 0.25;
   const neckMesh = mesh(new THREE.CapsuleGeometry(0.09, neckLen, 4, 8), coat);
   neckMesh.position.y = neckLen / 2;
   neck.add(neckMesh);
-  neck.rotation.x = kind === 'deer' ? 0.5 : 1.1;
+  neck.rotation.x = kind === 'deer' ? 0.5 : rabbit ? 0.3 : 1.1;
   const head = new THREE.Group();
   head.position.y = neckLen + 0.05;
   neck.add(head);
-  head.rotation.x = kind === 'deer' ? 1.0 : 0.5;
+  head.rotation.x = kind === 'deer' ? 1.0 : rabbit ? 1.2 : 0.5;
   const skull = mesh(new THREE.SphereGeometry(0.11, 12, 8), coat);
   skull.scale.set(1, 0.95, 1.1);
   head.add(skull);
-  const snout = mesh(new THREE.CapsuleGeometry(0.06, 0.18, 4, 8), coat);
+  const snout = mesh(new THREE.CapsuleGeometry(0.06, rabbit ? 0.05 : 0.18, 4, 8), coat);
   snout.rotation.x = Math.PI / 2;
   snout.position.set(0, -0.03, 0.15);
   head.add(snout);
@@ -66,9 +71,13 @@ function buildQuadruped(kind, rand) {
     const eye = mesh(new THREE.SphereGeometry(0.018, 6, 4), dark);
     eye.position.set(s * 0.07, 0.03, 0.08);
     head.add(eye);
-    const ear = mesh(new THREE.ConeGeometry(0.04, kind === 'deer' ? 0.16 : 0.12, 5), coat);
-    ear.position.set(s * 0.07, 0.11, -0.02);
-    ear.rotation.z = -s * (kind === 'deer' ? 0.9 : 0.25);
+    const ear = rabbit
+      ? mesh(new THREE.CapsuleGeometry(0.035, 0.28, 4, 6), coat)
+      : mesh(new THREE.ConeGeometry(0.04, kind === 'deer' ? 0.16 : 0.12, 5), coat);
+    if (rabbit) ear.scale.z = 0.45;
+    ear.position.set(s * (rabbit ? 0.04 : 0.07), rabbit ? 0.24 : 0.11, -0.02);
+    ear.rotation.z = -s * (kind === 'deer' ? 0.9 : rabbit ? 0.15 : 0.25);
+    if (rabbit) ear.rotation.x = -0.35;
     head.add(ear);
     if (kind === 'deer' && rand() < 0.5) {
       const antler = new THREE.Group();
@@ -92,8 +101,10 @@ function buildQuadruped(kind, rand) {
   const tail = new THREE.Group();
   tail.position.set(0, 0.08, -sp.bodyLen / 2 - 0.15);
   body.add(tail);
-  const tailLen = kind === 'wolf' ? 0.4 : 0.12;
-  const tailMesh = mesh(new THREE.CapsuleGeometry(kind === 'wolf' ? 0.05 : 0.04, tailLen, 4, 6), kind === 'deer' ? belly : coat);
+  const tailLen = kind === 'wolf' ? 0.4 : rabbit ? 0.01 : 0.12;
+  const tailMesh = rabbit
+    ? mesh(new THREE.SphereGeometry(0.11, 8, 6), belly)
+    : mesh(new THREE.CapsuleGeometry(kind === 'wolf' ? 0.05 : 0.04, tailLen, 4, 6), kind === 'deer' ? belly : coat);
   tailMesh.position.y = -tailLen / 2;
   tail.add(tailMesh);
   tail.rotation.x = kind === 'wolf' ? -2.3 : -2.6;
@@ -159,7 +170,7 @@ export class Animal {
     const sp = this.sp, s = this.root.scale.x, yaw = this.root.rotation.y;
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
     const by = sp.legLen + 0.12, half = sp.bodyLen / 2;
-    const head = this.kind === 'deer' ? [by + 0.6, half + 0.35] : [by + 0.2, half + 0.38];
+    const head = this.kind === 'deer' ? [by + 0.6, half + 0.35] : this.kind === 'rabbit' ? [by + 0.25, half + 0.2] : [by + 0.2, half + 0.38];
     const local = [
       ['head', head[0], head[1], 0.17],
       ['body', by, half * 0.75, 0.27], ['body', by, 0, 0.28], ['body', by, -half * 0.75, 0.26],
@@ -184,6 +195,7 @@ export class Wildlife {
     this.events = [];
     for (let i = 0; i < 34; i++) this.spawn('deer');
     for (let i = 0; i < 10; i++) this.spawn('wolf');
+    for (let i = 0; i < 28; i++) this.spawn('rabbit');
   }
 
   findSpot(nearX, nearZ, minD, maxD) {
@@ -274,7 +286,7 @@ export class Wildlife {
       const sneak = player.speed < 2.5 ? 0.6 : player.sprinting ? 1.4 : 1;
       const weak = a.hp < a.sp.hp * 0.35;
 
-      if (a.kind === 'deer') {
+      if (a.sp.prey) {
         if (dist < a.sp.sense * sneak || a.state === 'flee' && dist < a.sp.sense * 2.2) {
           if (a.state !== 'flee') a.stateTime = 6;
           a.state = 'flee';
@@ -394,6 +406,19 @@ export class Wildlife {
     const behind = this.terrain.heightAt(a.pos.x - Math.sin(a.heading) * 0.6, a.pos.z - Math.cos(a.heading) * 0.6);
     r.body.rotation.x = -Math.atan2(ahead - behind, 1.2) * 0.8;
 
+    if (a.sp.hop) {
+      // Rabbits bound in arcs, with all four legs together
+      a.phase += dt * (a.speed * 2.2 + 0.0001);
+      const arc = Math.abs(Math.sin(a.phase));
+      const moving = Math.min(1, a.speed / a.sp.walk);
+      for (const leg of r.legs) leg.hip.rotation.x = (leg.front ? -1 : 1) * arc * 0.8 * moving;
+      r.body.position.y = (a.sp.legLen + 0.12) + arc * (a.speed > a.sp.walk * 2 ? 0.55 : 0.18) * moving;
+      r.body.rotation.x += (a.speed > 0.2 ? -Math.cos(a.phase) * 0.25 : 0);
+      r.tail.rotation.z = 0;
+      if (a.stagger > 0) r.body.rotation.z = Math.sin(a.stagger * 30) * 0.12;
+      else r.body.rotation.z = 0;
+      return;
+    }
     const gallop = a.speed > a.sp.walk * 2;
     a.phase += dt * (a.speed * (gallop ? 1.6 : 3.5) + 0.0001);
     const amp = Math.min(a.speed / a.sp.walk, 1) * (gallop ? 0.75 : 0.45);
@@ -455,7 +480,7 @@ export class Wildlife {
     if (zone === 'legs' && dmg >= 8) a.crippled = true;
     for (let i = 0; i < (sharp ? 3 : 1); i++) this.dropBlood(a.pos.x, a.pos.z, 0.08 + Math.random() * 0.06);
     if (a.hp <= 0) { this.kill(a); return true; }
-    if (a.kind === 'deer') { a.state = 'flee'; a.stateTime = 25; a.targetSpeed = a.sp.run; }
+    if (a.sp.prey) { a.state = 'flee'; a.stateTime = 25; a.targetSpeed = a.sp.run; }
     else a.state = 'chase';
     return false;
   }

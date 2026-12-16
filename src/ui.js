@@ -428,6 +428,10 @@ export class UI {
     }
   }
 
+  get mapOpen() { return !$('map').classList.contains('hidden'); }
+
+  toggleMap(open) { $('map').classList.toggle('hidden', !open); }
+
   get journalOpen() { return !$('journal').classList.contains('hidden'); }
 
   get inventoryOpen() { return !$('inventory').classList.contains('hidden'); }

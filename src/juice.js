@@ -20,6 +20,7 @@ const PALETTE = {
   dust: [0xa69a7c, 0x8c8268, 0xc2b896],
   ember: [0xffb040, 0xff7a20, 0xffe08a],
   water: [0xbfd8e8, 0x9cc4dc, 0xffffff],
+  fish: [0x9fb6bc, 0xc9d6d8, 0x6f8a92],
 };
 
 const _m = new THREE.Matrix4();

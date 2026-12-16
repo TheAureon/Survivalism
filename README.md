@@ -52,7 +52,8 @@ For a single playable file, run `npm run build:single`. It writes `standalone/in
 | G | Drop what you're holding |
 | Tab / I | Inventory and crafting (the world keeps running) |
 | V | Switch between first and third person |
-| M | Mute |
+| M | Map |
+| N | Mute |
 | J | Journal |
 | Esc | Pause |
 
@@ -89,6 +90,13 @@ The first time you land on one, its name appears and the log counts how many you
 - Paddling slowly draws stamina. An exhausted paddler barely makes way, but you can rest on board.
 - The raft keeps you dry, but not from rain.
 - It scrapes to a stop when it runs onto a beach, and can always be pushed off back toward deeper water.
+
+## Fishing, rabbits and the map
+
+- **Spear fishing:** small fish shoal in the shallows. Wade in slowly with a spear and stab or throw it at one. Still fish are easiest; splashing about or a miss scares them off. Raw fish spoils fast, so cook it on the spit (it cooks with meat, up to four pieces at once).
+- **Rabbits:** quick, skittish and small. They bolt from much closer than deer, so a thrown spear or stone is the usual way to get one. A rabbit gives one portion of meat and no hide, and butchers in a few minutes.
+- **The map (M):** a parchment map that fills in as you explore. You see farther from high ground, so climbing a hill reveals a wide area. It marks the wreck, Marlow's camp, the beacon, the cairns, unlooted chests you have seen, and your own fires, shelters and rafts. Explored land is saved with your game.
+- **New feats:** Quick Hands (spear a fish), Snap Shot (kill a rabbit), Island Hopper (set foot on every outer island) and Cartographer (explore 70% of the main island).
 
 ## Difficulty and first steps
 

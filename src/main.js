@@ -7,6 +7,8 @@ import { Grass } from './world/grass.js';
 import { Campfire, MAX_FUEL, BOIL_TIME } from './world/campfire.js';
 import { Shelter } from './world/shelter.js';
 import { Raft } from './world/raft.js';
+import { Fish } from './entities/fish.js';
+import { WorldMap } from './world/map.js';
 import { Islets } from './world/islets.js';
 import { Site, buildGhost } from './world/sites.js';
 import { Weather } from './world/weather.js';
@@ -110,6 +112,8 @@ class Game {
     // you come ashore on the beach beside the wreck
     this.lore = new Lore(this.scene, this.terrain, this.veg, SEED + 5, this.terrain.findSpawn(rand));
     this.islets = new Islets(this.scene, this.terrain, this.textures);
+    this.fish = new Fish(this.scene, this.terrain);
+    this.map = new WorldMap(this.terrain);
     this.spawnPoint = this.lore.landing.clone();
     // Clear a small area around spawn so the player does not start inside a tree
     for (const o of this.veg.query(this.spawnPoint.x, this.spawnPoint.z, 3)) if (o.radius > 0) this.veg.remove(o, 1e9);
@@ -313,7 +317,7 @@ class Game {
         this.ui.toggleInventory(false);
         this.ui.showHud(true);
         this.running = true;
-      } else if (!this.ui.inventoryOpen && !this.ui.journalOpen && this.stats.alive && !this.ended) {
+      } else if (!this.ui.inventoryOpen && !this.ui.journalOpen && !this.ui.mapOpen && this.stats.alive && !this.ended) {
         menu.classList.remove('gone');
         menu.classList.add('paused');
         menu.querySelector('.eyebrow').textContent = 'Paused';
@@ -518,6 +522,40 @@ class Game {
     }
   }
 
+  // The explorer's map: what you have seen, and the places you know of
+  mapMarks() {
+    const L = this.lore, marks = [];
+    for (const o of this.terrain.islets) marks.push({ x: o.x, z: o.z - o.r * 0.6, type: 'name', label: o.name });
+    marks.push({ x: L.wreck.x, z: L.wreck.z, type: 'cross', label: 'Wreck of the Calloway' });
+    marks.push({ x: L.camp.x, z: L.camp.z, type: 'shelter', label: "Marlow's camp" });
+    marks.push({ x: this.beacon.x, z: this.beacon.z, type: 'beacon', label: 'Beacon', lit: this.beacon.lit });
+    for (const n of L.notes) if (['water', 'wolves', 'cold'].includes(n.id)) marks.push({ x: n.x, z: n.z, type: 'cairn' });
+    for (const c of this.islets.caches) if (!c.looted) marks.push({ x: c.x, z: c.z, type: 'chest' });
+    for (const f of this.campfires) marks.push({ x: f.x, z: f.z, type: 'fire', lit: f.lit });
+    for (const sh of this.shelters) marks.push({ x: sh.x, z: sh.z, type: 'shelter' });
+    for (const r of this.rafts) marks.push({ x: r.x, z: r.z, type: 'raft', always: true });
+    return marks;
+  }
+
+  openMap(open) {
+    if (open && (this.sleeping || !this.stats.alive)) return;
+    this.ui.toggleMap(open);
+    if (open) {
+      const p = this.player;
+      this.map.timer = 0;
+      this.map.update(0, p.pos);
+      this.map.draw(document.getElementById('map-canvas'), this.mapMarks(), { x: p.pos.x, z: p.pos.z, yaw: p.yaw });
+      document.getElementById('map-explored').textContent = `${Math.round(this.map.explored() * 100)}% of the island explored`;
+      this.sound.pickup?.();
+    }
+    this.input.enabled = !open;
+    if (open) this.input.unlock();
+    else {
+      this.input.lock();
+      setTimeout(() => { if (!this.input.locked && !params.has('autoplay')) this.input.onLockChange(false); }, 400);
+    }
+  }
+
   boardRaft(r) {
     if (this.sleeping || this.crafting) return;
     this.player.raft = r;
@@ -577,6 +615,7 @@ class Game {
         this.ui.log(`You set foot on ${o.name}. (${this.islets.visited.size} of ${this.terrain.islets.length} outer islands)`);
         this.sound.goal();
         this.chron.event?.('island', o.name);
+        if (this.islets.visited.size >= this.terrain.islets.length) this.chron.feat('islands');
       }
     }
   }
@@ -1255,7 +1294,8 @@ class Game {
 
   // Close the inventory or journal and give the controls back
   closePanels() {
-    const open = this.ui.inventoryOpen || this.ui.journalOpen;
+    const open = this.ui.inventoryOpen || this.ui.journalOpen || this.ui.mapOpen;
+    if (this.ui.mapOpen) this.ui.toggleMap(false);
     if (this.ui.inventoryOpen) this.ui.toggleInventory(false);
     if (this.ui.journalOpen) this.ui.toggleJournal(false);
     this.input.enabled = true;
@@ -1446,10 +1486,12 @@ class Game {
           this.sound.pickup();
           this.chron.event('boil');
         };
-      } else if (fire.lit && inv.count('raw_meat') && fire.cooking.length < 4) {
-        lines.push(`[F] Put meat on the spit${state ? ` (cooking ${Math.round(fire.cookProgress * 100)}%)` : ''}`);
+      } else if (fire.lit && (inv.count('raw_meat') || inv.count('raw_fish')) && fire.cooking.length < 4) {
+        const what = inv.count('raw_meat') ? (inv.count('raw_fish') ? 'meat and fish' : 'meat') : 'fish';
+        lines.push(`[F] Put ${what} on the spit${state ? ` (cooking ${Math.round(fire.cookProgress * 100)}%)` : ''}`);
         action2 = () => {
-          while (inv.count('raw_meat') && fire.addMeat()) inv.remove('raw_meat');
+          while (inv.count('raw_meat') && fire.addMeat('meat')) inv.remove('raw_meat');
+          while (inv.count('raw_fish') && fire.addMeat('fish')) inv.remove('raw_fish');
           this.updateHeld();
         };
       } else if (fire.lit && !fire.boiling && this.waterskins().some((w) => w.water && !w.boiled)) {
@@ -1520,10 +1562,11 @@ class Game {
   }
 
   takeMeat(fire) {
-    const r = fire.takeMeat();
-    this.gain('cooked_meat', r.cooked);
-    this.gain('burnt_meat', r.burnt);
-    this.gain('raw_meat', r.raw);
+    const OUT = {
+      meat: { raw: 'raw_meat', cooked: 'cooked_meat', burnt: 'burnt_meat' },
+      fish: { raw: 'raw_fish', cooked: 'cooked_fish', burnt: 'burnt_meat' },
+    };
+    for (const c of fire.takeMeat()) this.gain(OUT[c.food][c.state], 1);
     this.sound.pickup();
   }
 
@@ -1615,6 +1658,7 @@ class Game {
     const [treeDmg, rockDmg, creatureDmg, reach] = TOOL_STATS[tool];
     const st = this.stats;
     const weak = (st.stamina < 10 ? 0.55 : 1) * (st.rest < 15 ? 0.75 : 1) * (st.bodyTemp < 35 ? 0.8 : 1);
+    if (tool === 'spear' && this.spearFish(reach)) return;
     const hit = this.wildlife.rayHit(this.rayOrigin(), this.player.lookDir(), reach);
     if (hit) {
       const sharp = !!ITEMS[tool]?.blade || tool === 'pickaxe';
@@ -1699,7 +1743,7 @@ class Game {
     }
     if (killed) this.ui.log(`You killed the ${a.kind}${zone === 'head' ? ' with a blow to the head' : ''}. [E] to butcher it.`);
     else if (zone === 'legs' && a.crippled) this.hint('cripple', `You wounded its leg — the ${a.kind} is limping.`, 2);
-    else if (a.bleed > 0.25 && a.kind === 'deer') this.hint('trail', 'The deer is bleeding badly. Follow the blood trail.', 4);
+    else if (a.bleed > 0.25 && a.sp.prey && a.sp.hp > 20) this.hint('trail', 'The deer is bleeding badly. Follow the blood trail.', 4);
   }
 
   throwItem(item) {
@@ -1737,7 +1781,24 @@ class Game {
         stop = pr.pos.clone().addScaledVector(dir, hit.t);
       } else {
         const next = pr.pos.clone().addScaledVector(dir, step);
-        if (next.y <= this.terrain.heightAt(next.x, next.z) + 0.02) stop = next;
+        // A spear plunging into the water can skewer a fish on the way down
+        if (pr.item.id === 'spear' && !pr.fished && next.y < WATER_LEVEL && pr.pos.y >= WATER_LEVEL - 1.5) {
+          const f = this.fish.near(next.x, next.y, next.z, 0.55);
+          if (f) {
+            pr.fished = true;
+            this.fish.remove(f);
+            this.fish.scare(f.x, f.z, 6);
+            this.gain('raw_fish', 1);
+            this.ui.log('Your thrown spear pins a fish. Wade out and fetch the spear.');
+            this.chron.feat?.('fish');
+            this.chron.event?.('fish');
+            stop = next;
+          } else if (pr.pos.y >= WATER_LEVEL) {
+            this.fish.scare(next.x, next.z, 4);
+            this.juice.burst(new THREE.Vector3(next.x, WATER_LEVEL, next.z), 'water', 8, { speed: 1.4, up: 2, size: 0.05, life: 0.5, gravity: 9 });
+          }
+        }
+        if (!stop && next.y <= this.terrain.heightAt(next.x, next.z) + 0.02) stop = next;
         else if (this.veg.query(next.x, next.z, 0.15, []).some((o) => o.radius > 0 && next.y < o.y + (o.kind === 'rock' ? o.scale : 6))) {
           stop = pr.pos;
           if (ITEMS[pr.item.id].durability) this.wearItem(pr.item, 1, true);
@@ -1792,6 +1853,46 @@ class Game {
     this.takeBite(BITE * (facing ? 1 : 1.35), true, facing ? null : 'Bitten from behind!');
   }
 
+  // A spear thrust into the shallows: a still fish is easy, a darting one
+  // is mostly luck, and every attempt scatters the shoal
+  spearFish(reach) {
+    const origin = this.rayOrigin(), dir = this.player.lookDir();
+    const hit = this.fish.rayHit(origin, dir, reach + 0.9);
+    if (!hit) {
+      // Did the thrust go into the water at all?
+      const t = dir.y < -0.05 ? (WATER_LEVEL - origin.y) / dir.y : -1;
+      const at = t > 0 ? origin.clone().addScaledVector(dir, t) : null;
+      if (at && t < reach + 0.9 && this.terrain.heightAt(at.x, at.z) < WATER_LEVEL - 0.15) {
+        this.fish.scare(at.x, at.z, 4);
+        this.juice.burst(at, 'water', 10, { speed: 1.6, up: 2.2, size: 0.05, life: 0.6, gravity: 9 });
+        this.sound.step('water', true);
+        return true;
+      }
+      return false;
+    }
+    const f = hit.f;
+    const at = new THREE.Vector3(f.x, WATER_LEVEL, f.z);
+    this.juice.burst(at, 'water', 14, { speed: 2, up: 2.6, size: 0.05, life: 0.7, gravity: 9 });
+    this.sound.step('water', true);
+    const chance = (f.scared ? 0.25 : f.still > 0 ? 0.8 : 0.55) + this.skill * 0.25;
+    if (Math.random() < chance) {
+      this.fish.remove(f);
+      this.fish.scare(f.x, f.z, 5);
+      this.gain('raw_fish', 1);
+      this.juice.burst(at, 'fish', 6, { speed: 1.2, up: 1.5, size: 0.04, life: 0.5 });
+      this.juice.stop(0.04);
+      this.sound.kill?.();
+      this.ui.log('You spear a fish and pull it from the water, still flapping.');
+      this.chron.feat?.('fish');
+      this.chron.event?.('fish');
+      this.wearTool('spear');
+    } else {
+      this.fish.scare(f.x, f.z, 5);
+      this.hint('fishmiss', 'It darts away. Wait until a fish holds still, and keep your feet quiet in the water.', 3);
+    }
+    return true;
+  }
+
   takeBite(dmg, canBleed, msg) {
     dmg *= this.diff.damage;
     this.stats.damage(dmg, 'were killed by wolves');
@@ -1811,7 +1912,7 @@ class Game {
     const blade = this.findTool('blade');
     if (!blade) return this.hint('skin', 'You need a blade to butcher it. Knap a sharp flake from a stone.');
     const base = { knife: 30, flake: 45 }[blade.id] ?? 70;
-    this.startJob({ kind: 'butcher', a, blade, total: base * (a.kind === 'wolf' ? 0.8 : 1) * this.workFactor(), label: `Butchering the ${a.kind}` });
+    this.startJob({ kind: 'butcher', a, blade, total: base * (a.kind === 'wolf' ? 0.8 : a.kind === 'rabbit' ? 0.25 : 1) * this.workFactor(), label: `Butchering the ${a.kind}` });
   }
 
   finishButcher(c) {
@@ -1820,13 +1921,14 @@ class Game {
     a.harvested = true;
     const knife = c.blade.id === 'knife';
     this.wearItem(c.blade, Math.round(c.total / 15));
-    const meat = Math.max(1, a.sp.meat + (knife ? 1 : 0) - (a.bodyHits > 3 ? 1 : 0));
+    const meat = Math.max(1, a.sp.meat + (knife && a.sp.meat > 1 ? 1 : 0) - (a.bodyHits > 3 ? 1 : 0));
     const hide = a.deadHours > 20 ? 0 : Math.max(0, a.sp.hide - (a.bodyHits > 2 ? 1 : 0) - (knife ? 0 : Math.random() < 0.4 ? 1 : 0));
     this.gain(a.deadHours > 10 ? 'spoiled_meat' : 'raw_meat', meat);
-    this.gain('hide', hide);
+    if (hide > 0) this.gain('hide', hide);
     this.skill += (1 - this.skill) * 0.015;
     this.sound.hitFlesh();
-    if (hide < a.sp.hide) this.ui.log(a.deadHours > 20 ? 'The hide had already rotted.' : 'Part of the hide was too cut up to keep.');
+    if (a.kind === 'rabbit') this.ui.log('A small, lean carcass: one portion of meat.');
+    else if (hide < a.sp.hide) this.ui.log(a.deadHours > 20 ? 'The hide had already rotted.' : 'Part of the hide was too cut up to keep.');
   }
 
   // ---------- building ----------
@@ -2021,13 +2123,14 @@ class Game {
       if (inp.hit('KeyH') && inv.hands) this.startSwap(inv.hands);
       if (inp.hit('KeyG') && inv.hands) this.dropItem(inv.hands);
     }
-    if (!this.ui.inventoryOpen && (inp.hit('KeyJ') || (this.ui.journalOpen && inp.hit('Escape')))) {
+    if (!this.ui.inventoryOpen && !this.ui.mapOpen && (inp.hit('KeyJ') || (this.ui.journalOpen && inp.hit('Escape')))) {
       if (this.ui.journalOpen || inp.hit('KeyJ')) this.openJournal(this.ui.journalOpen ? null : this.journal[this.journal.length - 1]);
     }
     if (inp.hit('KeyV')) this.player.toggleMode();
     if (inp.hit('KeyZ')) this.trySleep();
-    if (inp.hit('KeyM')) { this.sound.setMuted(!this.sound.muted); this.ui.log(this.sound.muted ? 'Sound muted' : 'Sound on'); }
-    if (!this.ui.journalOpen && (inp.hit('Tab') || inp.hit('KeyI') || (this.ui.inventoryOpen && inp.hit('Escape')))) {
+    if (!this.ui.inventoryOpen && !this.ui.journalOpen && (inp.hit('KeyM') || (this.ui.mapOpen && inp.hit('Escape')))) this.openMap(!this.ui.mapOpen);
+    if (inp.hit('KeyN')) { this.sound.setMuted(!this.sound.muted); this.ui.log(this.sound.muted ? 'Sound muted' : 'Sound on'); }
+    if (!this.ui.journalOpen && !this.ui.mapOpen && (inp.hit('Tab') || inp.hit('KeyI') || (this.ui.inventoryOpen && inp.hit('Escape')))) {
       const open = !this.ui.inventoryOpen && !inp.hit('Escape');
       this.ui.toggleInventory(open);
       inp.enabled = !open;
@@ -2074,6 +2177,8 @@ class Game {
       else if (e.type === 'died' && e.a.lastHitByPlayer != null && d < 80) this.ui.log(`The wounded ${e.a.kind} has collapsed somewhere nearby.`);
     }
     this.updateProjectiles(dt);
+    this.fish.update(dt, this.player);
+    if (this.map.update(dt, this.player.pos) && !this.chron.records.feats.cartographer && this.map.explored() > 0.7) this.chron.feat('cartographer');
     this.player.alive = this.stats.alive;
 
     // Thermal context

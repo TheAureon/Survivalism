@@ -19,6 +19,8 @@ export const ITEMS = {
   berries: { name: 'Berries', size: [1, 1], stack: 15, weight: 0.02, food: 2, water: 1, spoil: 48, spoilsTo: null, desc: 'A handful of berries. Rots in ~2 days.' },
   raw_meat: { name: 'Raw Meat', size: [1, 1], stack: 1, weight: 0.6, food: 12, spoil: 20, spoilsTo: 'spoiled_meat', poison: 0.6, desc: 'Cook it! Eaten raw it will likely make you ill. Spoils in under a day.' },
   cooked_meat: { name: 'Cooked Meat', size: [1, 1], stack: 1, weight: 0.45, food: 30, spoil: 72, spoilsTo: 'spoiled_meat', desc: 'Filling and safe. Keeps for ~3 days.' },
+  raw_fish: { name: 'Raw Fish', size: [1, 2], stack: 1, weight: 0.5, food: 9, spoil: 14, spoilsTo: 'spoiled_meat', poison: 0.35, desc: 'Fresh from the shallows. Cook it on the spit; it spoils fast.' },
+  cooked_fish: { name: 'Cooked Fish', size: [1, 2], stack: 1, weight: 0.4, food: 24, spoil: 48, spoilsTo: 'spoiled_meat', desc: 'Flaky and safe. Keeps for ~2 days.' },
   burnt_meat: { name: 'Charred Meat', size: [1, 1], stack: 1, weight: 0.35, food: 10, spoil: 96, spoilsTo: null, desc: 'Left on the fire too long. Barely edible.' },
   spoiled_meat: { name: 'Spoiled Meat', size: [1, 1], stack: 1, weight: 0.6, food: 8, poison: 1, desc: 'Rotten. Eating this will make you sick.' },
   bandage: { name: 'Bandage', size: [1, 1], stack: 4, weight: 0.05, treats: 'bleeding', desc: 'Stops bleeding and dresses wounds.' },

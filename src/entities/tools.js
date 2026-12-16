@@ -123,6 +123,20 @@ export function createItemMesh(type) {
       g.add(r);
       break;
     }
+    case 'raw_fish':
+    case 'cooked_fish': {
+      // A whole fish: flat-shaded body and tail
+      const mat = new THREE.MeshStandardMaterial({ color: type === 'raw_fish' ? 0x8ea4aa : 0xb7814a, roughness: type === 'raw_fish' ? 0.35 : 0.8, metalness: type === 'raw_fish' ? 0.25 : 0, flatShading: true });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.1, 7, 5), mat);
+      body.scale.set(0.45, 0.7, 1.6);
+      body.position.y = 0.06;
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.12, 4), mat);
+      tail.rotation.x = Math.PI / 2;
+      tail.scale.set(0.3, 1, 1);
+      tail.position.set(0, 0.06, -0.2);
+      g.add(body, tail);
+      break;
+    }
     case 'raw_meat':
     case 'spoiled_meat':
     case 'burnt_meat':

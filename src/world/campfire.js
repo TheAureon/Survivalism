@@ -118,24 +118,24 @@ export class Campfire {
     return this.lit;
   }
 
-  addMeat() {
+  // food: 'meat' or 'fish'
+  addMeat(food = 'meat') {
     if (this.cooking.length >= 4) return false;
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), rawMat);
-    m.scale.set(1.4, 0.8, 1);
+    if (food === 'fish') m.scale.set(0.5, 0.7, 2.2);
+    else m.scale.set(1.4, 0.8, 1);
     m.position.set(-0.45 + this.cooking.length * 0.3, 0.8, 0);
     m.castShadow = true;
     this.group.add(m);
-    this.cooking.push({ t: 0, mesh: m });
+    this.cooking.push({ t: 0, mesh: m, food });
     return true;
   }
 
-  // Remove everything on the spit; returns { cooked, raw, burnt }
+  // Remove everything on the spit; returns [{ food, state: raw|cooked|burnt }]
   takeMeat() {
-    const out = { cooked: 0, raw: 0, burnt: 0 };
+    const out = [];
     for (const c of this.cooking) {
-      if (c.t >= BURN_TIME) out.burnt++;
-      else if (c.t >= COOK_TIME) out.cooked++;
-      else out.raw++;
+      out.push({ food: c.food || 'meat', state: c.t >= BURN_TIME ? 'burnt' : c.t >= COOK_TIME ? 'cooked' : 'raw' });
       this.group.remove(c.mesh);
     }
     this.cooking = [];

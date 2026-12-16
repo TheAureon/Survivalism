@@ -64,11 +64,12 @@ function serialize(g) {
     ground,
     fires: g.campfires.map((f) => ({
       x: f.x, y: f.y, z: f.z, beacon: f.beacon, maxFuel: f.maxFuel, fuel: f.fuel, lit: f.lit,
-      cooking: f.cooking.map((c) => c.t), boiling: f.boiling ? { ...f.boiling } : null,
+      cooking: f.cooking.map((c) => ({ t: c.t, food: c.food })), boiling: f.boiling ? { ...f.boiling } : null,
     })),
     shelters: g.shelters.map((s) => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw })),
     rafts: g.rafts.map((r) => ({ x: r.x, z: r.z, yaw: r.yaw, riding: r === p.raft })),
     islets: g.islets.serialize(),
+    map: g.map.serialize(),
     sites: g.sites.map((s) => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, yaw: s.yaw, have: { ...s.have } })),
     veg: g.veg.serialize(),
     animals: g.wildlife.animals.map((a) => ({
@@ -136,7 +137,11 @@ export function applySave(g, d) {
     f.fuel = s.fuel;
     f.lit = s.lit;
     if (!f.lit) f.charMat.emissiveIntensity = 0;
-    for (const t of s.cooking) { f.addMeat(); f.cooking[f.cooking.length - 1].t = t; }
+    for (const c of s.cooking) {
+      const t = typeof c === 'number' ? c : c.t; // older saves kept only the time
+      f.addMeat(c.food || 'meat');
+      f.cooking[f.cooking.length - 1].t = t;
+    }
     f.boiling = s.boiling;
     return f;
   });
@@ -148,6 +153,7 @@ export function applySave(g, d) {
   const riding = (d.rafts || []).findIndex((s) => s.riding);
   if (riding >= 0) p.raft = g.rafts[riding];
   g.islets.restore(d.islets);
+  g.map.restore(d.map);
   for (const s of g.shelters) g.scene.remove(s.group);
   g.shelters = d.shelters.map((s) => new Shelter(g.scene, g.textures, s.x, ground(s.x, s.y, s.z), s.z, s.yaw));
   for (const s of g.sites) s.remove();
