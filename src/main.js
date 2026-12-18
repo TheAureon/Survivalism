@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './world/matte.js';
 import { createTextures } from './world/textures.js';
 import { Terrain, WATER_LEVEL, WORLD_SIZE, TERRAIN_N } from './world/terrain.js';
 import { Environment, DAY_LENGTH } from './world/environment.js';

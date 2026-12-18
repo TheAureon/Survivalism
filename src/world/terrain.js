@@ -215,6 +215,7 @@ export class Terrain {
     geo.computeBoundingSphere();
 
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+    mat.defines = { MATTE_OFF: '' }; // has its own grain
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, {
         tGrass: { value: tex.grass }, tDirt: { value: tex.dirt }, tRock: { value: tex.rock },
