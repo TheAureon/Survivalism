@@ -214,8 +214,8 @@ export class Terrain {
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
 
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
-    mat.defines = { MATTE_OFF: '' }; // has its own grain
+    // Fully rough, and given the shared matte grain on top of its own texture
+    const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, {
         tGrass: { value: tex.grass }, tDirt: { value: tex.dirt }, tRock: { value: tex.rock },
@@ -263,7 +263,15 @@ export class Terrain {
           col = mix(col, cSand, sandW);
           float snowW = smoothstep(68.0, 74.0, h) * (1.0 - smoothstep(0.4, 0.5, slope));
           col = mix(col, cSnow, snowW);
-          col *= 0.9 + grain * 0.25;
+          // Earthy, uneven surface: texture detail at three scales so the
+          // ground never reads as a smooth painted shell
+          float clod = dot(tri(tDirt, vWPos.xz * 0.045), vec3(0.333));
+          float tuft = dot(tri(tGrass, vWPos.xz * 0.9), vec3(0.333));
+          col *= 0.8 + grain * 0.32 + tuft * 0.14;
+          col *= 1.0 + (clod - 0.5) * 0.35 + (macro2.r - 0.5) * 0.18;
+          // Rock and dirt show their own grain more strongly
+          col *= mix(1.0, 0.7 + stone * 0.6, clamp(rockW, 0.0, 1.0));
+          col *= mix(1.0, 0.8 + clod * 0.4, clamp(dirtW, 0.0, 1.0) * (1.0 - clamp(rockW, 0.0, 1.0)));
           col *= contactShade(vWPos.xz, tShade);
           // Wet sand / underwater darkening
           col *= mix(1.0, 0.6, 1.0 - smoothstep(-0.2, 0.6, vWPos.y));
