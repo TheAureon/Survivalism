@@ -214,6 +214,29 @@ export class Terrain {
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
 
+    // Cavity: how far each point sits below (hollow) or above (ridge) the
+    // ground around it, at two radii. Hollows gather shade, ridges catch light.
+    const cav = new Float32Array(pos.count);
+    const H = this.heights;
+    const ring = (ix, iz, r) => {
+      let sum = 0;
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const x = clamp(Math.round(ix + Math.cos(a) * r), 0, SEGMENTS);
+        const z = clamp(Math.round(iz + Math.sin(a) * r), 0, SEGMENTS);
+        sum += H[z * N + x];
+      }
+      return sum / 8;
+    };
+    for (let iz = 0; iz <= SEGMENTS; iz++) {
+      for (let ix = 0; ix <= SEGMENTS; ix++) {
+        const i = iz * N + ix, h = H[i];
+        const c = (ring(ix, iz, 2) - h) * 0.9 + (ring(ix, iz, 6) - h) * 0.35;
+        cav[i] = clamp(c, -1.5, 1.5);
+      }
+    }
+    geo.setAttribute('aCav', new THREE.BufferAttribute(cav, 1));
+
     // Fully rough, and given the shared matte grain on top of its own texture
     const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
     mat.onBeforeCompile = (shader) => {
@@ -223,18 +246,40 @@ export class Terrain {
         tShade: { value: this.shadeTex },
       });
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\nattribute float aCav;\nvarying float vCav;')
         .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
           vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-          vWNorm = normalize(mat3(modelMatrix) * objectNormal);`);
+          vWNorm = normalize(mat3(modelMatrix) * objectNormal);
+          vCav = aCav;`);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
-          varying vec3 vWPos; varying vec3 vWNorm;
+          varying vec3 vWPos; varying vec3 vWNorm; varying float vCav;
           uniform sampler2D tGrass, tDirt, tRock, tSand, tSnow, tMacro, tShade;
           ${GROUND_GLSL}
           vec3 tri(sampler2D t, vec2 uv) {
             // two scales mixed to hide tiling
             return mix(texture2D(t, uv).rgb, texture2D(t, uv * 0.21 + 0.37).rgb, 0.35);
+          }
+          float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float vn(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hsh(i), hsh(i + vec2(1.0, 0.0)), f.x),
+                       mix(hsh(i + vec2(0.0, 1.0)), hsh(i + vec2(1.0, 1.0)), f.x), f.y);
+          }
+          // Sand ripples running across the beach
+          float ripple(vec2 p) {
+            float w = vn(p * 0.35) * 5.0;
+            return sin(dot(p, vec2(0.8, 0.6)) * 5.5 + w) * 0.5 + 0.5;
+          }
+          // Surface relief in metres: pebbles and clods, lumps, and broad swells
+          float relief(vec2 p, float near, float rock) {
+            float r = dot(texture2D(tDirt, p * 0.55).rgb, vec3(0.333)) * 0.05 * near;
+            r += dot(texture2D(tDirt, p * 0.12 + 0.3).rgb, vec3(0.333)) * 0.22;
+            r += texture2D(tMacro, p * 0.03).g * 0.9;
+            r += dot(texture2D(tRock, p * 0.09).rgb, vec3(0.333)) * 0.7 * rock;
+            r += vn(p * 7.0) * 0.025 * near;
+            return r;
           }`)
         .replace('#include <map_fragment>', `
           // Clean colour fields with only a faint trace of texture: painterly,
@@ -272,13 +317,58 @@ export class Terrain {
           // Rock and dirt show their own grain more strongly
           col *= mix(1.0, 0.7 + stone * 0.6, clamp(rockW, 0.0, 1.0));
           col *= mix(1.0, 0.8 + clod * 0.4, clamp(dirtW, 0.0, 1.0) * (1.0 - clamp(rockW, 0.0, 1.0)));
+          {
+            // Crisp fine detail that a smooth texture can't give: soil flecks,
+            // straw and pebbles on the ground, ripples and grains on the sand.
+            // Faded out where it would shimmer at a distance.
+            vec2 p = vWPos.xz;
+            float aa = 1.0 - smoothstep(0.08, 0.3, length(fwidth(p)) * 9.0);
+            float aa2 = 1.0 - smoothstep(0.08, 0.3, length(fwidth(p)) * 3.5);
+            float soilW = (1.0 - sandW) * (1.0 - clamp(rockW, 0.0, 1.0)) * (1.0 - snowW);
+            float dark = smoothstep(0.55, 0.75, vn(p * 14.0 + 3.1)) * 0.6 + smoothstep(0.5, 0.8, vn(p * 2.2 + 1.3)) * 0.4;
+            float straw = smoothstep(0.74, 0.8, vn(p * vec2(34.0, 9.0) + 7.7)) * aa;
+            float pebble = smoothstep(0.84, 0.9, vn(p * 22.0 - 1.9)) * aa;
+            col *= 1.0 - dark * 0.22 * aa2 * soilW;
+            col = mix(col, L(vec3(0.6, 0.55, 0.36)), straw * 0.35 * soilW);
+            col = mix(col, L(vec3(0.5, 0.48, 0.44)), pebble * 0.45 * soilW);
+            float rip = ripple(p);
+            float grains = vn(p * 45.0) * aa;
+            float dry = smoothstep(0.6, 1.2, vWPos.y);
+            col *= 1.0 - sandW * aa2 * ((rip - 0.5) * 0.12 * dry + (grains - 0.5) * 0.16);
+            col = mix(col, L(vec3(0.45, 0.44, 0.42)), smoothstep(0.86, 0.9, vn(p * 16.0 + 9.0)) * aa * sandW * 0.45);
+            // Rock: cracks and lichen
+            float crack = 1.0 - smoothstep(0.0, 0.05, abs(vn(p * 1.3 + vec2(vWPos.y * 0.8)) - 0.5));
+            col *= 1.0 - crack * 0.35 * aa2 * clamp(rockW, 0.0, 1.0);
+          }
           col *= contactShade(vWPos.xz, tShade);
+          // Hollows darker, crests a touch lighter
+          col *= clamp(1.0 - vCav * 0.22, 0.7, 1.1);
           // Wet sand / underwater darkening
           col *= mix(1.0, 0.6, 1.0 - smoothstep(-0.2, 0.6, vWPos.y));
           // Light fades with depth, so the deep sea floor is dark
           col *= mix(1.0, 0.1, smoothstep(-1.5, -16.0, vWPos.y));
           diffuseColor.rgb *= col;
         `)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          {
+            // Bumpy, uneven ground: tilt the smooth mesh normal by the relief
+            // so light and shade break up across the surface
+            float dist = length(vWPos - cameraPosition);
+            float near = 1.0 - smoothstep(12.0, 45.0, dist);
+            float far = 1.0 - smoothstep(120.0, 400.0, dist);
+            float rk = clamp((1.0 - normalize(vWNorm).y - 0.3) * 6.0, 0.0, 1.0);
+            float e = 0.12;
+            vec2 p = vWPos.xz;
+            float sandN = 1.0 - smoothstep(0.9, 1.4, vWPos.y);
+            float h0 = relief(p, near, rk);
+            float gx = (relief(p + vec2(e, 0.0), near, rk) - h0) / e;
+            float gz = (relief(p + vec2(0.0, e), near, rk) - h0) / e;
+            float r0 = ripple(p);
+            gx += (ripple(p + vec2(e, 0.0)) - r0) / e * 0.03 * sandN * near;
+            gz += (ripple(p + vec2(0.0, e)) - r0) / e * 0.03 * sandN * near;
+            vec3 nW = normalize(normalize(vWNorm) - vec3(gx, 0.0, gz) * 1.4 * far);
+            normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+          }`)
         .replace('#include <roughnessmap_fragment>', `
           float roughnessFactor = roughness;
           roughnessFactor = mix(0.55, roughnessFactor, smoothstep(-0.3, 0.8, vWPos.y));`);
