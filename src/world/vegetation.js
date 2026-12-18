@@ -339,7 +339,14 @@ export class Vegetation {
   makeKind(kind, geo, material, list, opt) {
     const items = list.map(([x, z]) => {
       const sc = opt.scale();
-      const y = this.terrain.heightAt(x, z) - opt.sink * sc;
+      // Sit on the lowest ground under the footprint, so nothing overhangs a slope
+      const T = this.terrain, fr = opt.radiusFromScale ? sc * 0.7 : Math.min(0.5, opt.radius * sc);
+      let ground = T.heightAt(x, z);
+      if (fr > 0) for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        ground = Math.min(ground, T.heightAt(x + Math.cos(a) * fr, z + Math.sin(a) * fr));
+      }
+      const y = ground - opt.sink * sc;
       _e.set((this.rand() - 0.5) * 0.08, this.rand() * Math.PI * 2, (this.rand() - 0.5) * 0.08);
       _q.setFromEuler(_e);
       const obj = {

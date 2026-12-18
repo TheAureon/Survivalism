@@ -290,19 +290,28 @@ export class Terrain {
           float slope = 1.0 - normalize(vWNorm).y;
           float h = vWPos.y + (macro2.g - 0.5) * 1.5;
           float grain = dot(tri(tGrass, uv), vec3(0.333));
-          float stone = dot(tri(tRock, vWPos.xz * 0.06 + vec2(0.0, vWPos.y * 0.06)), vec3(0.333));
+          // Triplanar stone, so steep faces aren't smeared by a top-down projection
+          vec3 bw = pow(abs(normalize(vWNorm)), vec3(4.0)); bw /= bw.x + bw.y + bw.z;
+          float stone = dot(tri(tRock, vWPos.zy * 0.06) * bw.x + tri(tRock, vWPos.xz * 0.06) * bw.y
+                          + tri(tRock, vWPos.xy * 0.06) * bw.z, vec3(0.333));
 
           vec3 cGrass = groundGrass(vWPos.xz, tMacro);
-          vec3 cDirt = L(vec3(0.50, 0.39, 0.27));
-          vec3 cRock = mix(L(vec3(0.42, 0.40, 0.37)), L(vec3(0.62, 0.59, 0.53)), smoothstep(0.25, 0.6, stone));
+          vec3 cDirt = mix(L(vec3(0.46, 0.38, 0.28)), L(vec3(0.5, 0.47, 0.42)), macro2.g);
+          vec3 cRock = mix(L(vec3(0.46, 0.44, 0.41)), L(vec3(0.66, 0.63, 0.57)), smoothstep(0.25, 0.6, stone));
+          // Layered strata across the cliffs, warped so they don't run perfectly level
+          float strata = sin(vWPos.y * 1.1 + (macro2.r - 0.5) * 14.0 + macro.g * 10.0 + stone * 3.0);
+          cRock *= 0.95 + smoothstep(0.3, 0.95, strata) * 0.08 * (0.4 + macro.r);
+          cRock = mix(cRock, cRock * vec3(1.05, 1.0, 0.9), macro2.b);
           vec3 cSand = L(vec3(0.84, 0.79, 0.66));
           vec3 cSnow = L(vec3(0.93, 0.95, 0.97));
 
           vec3 col = cGrass;
-          float dirtW = smoothstep(0.66, 0.82, macro2.b) * 0.5 + smoothstep(0.22, 0.32, slope);
+          // Bare earth comes in patchily on steeper ground, not as one band at a set slope
+          float patchy = (macro2.g - 0.5) * 0.22 + (macro.b - 0.5) * 0.12;
+          float dirtW = smoothstep(0.66, 0.82, macro2.b) * 0.5 + smoothstep(0.24, 0.36, slope + patchy) * 0.75;
           col = mix(col, cDirt, clamp(dirtW, 0.0, 1.0));
           // Rock comes in with crisp edges, like painted cliff faces
-          float rockW = smoothstep(0.36, 0.42, slope + (macro2.r - 0.5) * 0.2) + smoothstep(48.0, 60.0, h) * 0.6;
+          float rockW = smoothstep(0.33, 0.42, slope + (macro2.r - 0.5) * 0.3 + patchy * 0.5) + smoothstep(48.0, 60.0, h) * 0.6;
           col = mix(col, cRock, clamp(rockW, 0.0, 1.0));
           float sandW = 1.0 - smoothstep(0.9, 1.4, h);
           col = mix(col, cSand, sandW);
