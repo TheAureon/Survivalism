@@ -61,6 +61,7 @@ const fragmentShader = /* glsl */`
   uniform float fogDensity;
   uniform vec3 uCam;
   uniform sampler2D tMacro;
+  uniform sampler2D tShade;
   varying float vY;
   varying float vVar;
   varying vec3 vWorld;
@@ -71,15 +72,19 @@ const fragmentShader = /* glsl */`
     // The ground's own colour at the root, a little lighter and warmer at
     // the tip, so the field melts into the soil instead of sitting on it
     vec3 ground = groundGrass(vWorld.xz, tMacro);
-    vec3 base = mix(ground * 0.88, ground * vec3(1.16, 1.16, 1.1), vY);
-    base = mix(base, ground * vec3(1.18, 1.14, 0.96), vVar * vY * 0.25);
-    float ndl = max(dot(vNormal, uLightDir), 0.0) * 0.6 + 0.4;
+    // Low contrast between blade and soil: the field reads as a soft pile,
+    // not as separate spikes
+    vec3 base = mix(ground * 0.95, ground * vec3(1.07, 1.07, 1.04), vY);
+    base = mix(base, ground * vec3(1.1, 1.07, 0.96), vVar * vY * 0.2);
+    float shade = contactShade(vWorld.xz, tShade);
+    base *= mix(shade, 1.0 - (1.0 - shade) * 0.55, vY);
+    float ndl = max(dot(vNormal, uLightDir), 0.0) * 0.35 + 0.65;
     // Translucency when looking toward the light
     vec3 viewDir = normalize(vWorld - uCam);
     float sss = pow(max(dot(viewDir, uLightDir), 0.0), 4.0) * vY * 0.3;
     // Lambert like the rest of the scene: light / PI, with the blade's
     // lower part sitting in the shade of the others
-    float occl = mix(0.85, 1.0, vY);
+    float occl = mix(0.92, 1.0, vY);
     vec3 col = base * (uLightColor * (ndl + sss) + uAmbient) * occl;
     float d = length(vWorld - uCam);
     float f = 1.0 - exp(-fogDensity * fogDensity * d * d);
@@ -91,7 +96,7 @@ const fragmentShader = /* glsl */`
 `;
 
 export class Grass {
-  constructor(scene, terrain, { count = 130000, half = 38 } = {}) {
+  constructor(scene, terrain, { count = 190000, half = 38 } = {}) {
     const rand = mulberry32(42);
     // A blade: tapered strip with 4 segments
     const segs = 4;
@@ -99,7 +104,7 @@ export class Grass {
     const idx = [];
     for (let i = 0; i <= segs; i++) {
       const t = i / segs;
-      const w = 0.05 * (1 - t * 0.92);
+      const w = 0.038 * (1 - t * 0.85);
       posArr.push(-w, t * 0.7, 0, w, t * 0.7, 0);
     }
     for (let i = 0; i < segs; i++) {
@@ -141,6 +146,7 @@ export class Grass {
       fogDensity: { value: 0.002 },
       uCam: { value: new THREE.Vector3() },
       tMacro: { value: terrain.macroTex },
+      tShade: { value: terrain.shadeTex },
     };
     const mat = new THREE.ShaderMaterial({
       // Ankle to knee high: enough to move in the wind, never enough to hide the ground

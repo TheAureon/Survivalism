@@ -206,16 +206,38 @@ export class ViewModel {
   constructor(camera) {
     this.group = new THREE.Group();
     camera.add(this.group);
-    this.base = new THREE.Vector3(0.3, -0.34, -0.5);
+    this.base = new THREE.Vector3(0.27, -0.27, -0.48);
     this.group.position.copy(this.base);
     this.arm = new THREE.Group();
     this.group.add(this.arm);
-    const sleeve = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.1, 0.36, 2, 0.008), mats.shirt);
-    sleeve.position.z = 0.22;
-    const hand = new THREE.Mesh(new RoundedBoxGeometry(0.098, 0.098, 0.08, 2, 0.008), mats.skin);
-    hand.position.z = 0.0;
-    this.arm.add(sleeve, hand);
+    // Forearm comes in from the lower right corner, ending in a cuff
+    const fore = new THREE.Group();
+    fore.rotation.set(0.22, 0.2, 0);
+    this.arm.add(fore);
+    const sleeve = new THREE.Mesh(new RoundedBoxGeometry(0.088, 0.088, 0.46, 2, 0.012), mats.shirt);
+    sleeve.position.z = 0.3;
+    const cuff = new THREE.Mesh(new RoundedBoxGeometry(0.096, 0.096, 0.035, 2, 0.01), mats.shirt);
+    cuff.position.z = 0.085;
+    const wrist = new THREE.Mesh(new RoundedBoxGeometry(0.066, 0.06, 0.05, 2, 0.01), mats.skin);
+    wrist.position.z = 0.06;
+    fore.add(sleeve, cuff, wrist);
+    // A closed fist: palm, a row of knuckles and a thumb wrapped across
+    const hand = new THREE.Group();
+    const palm = new THREE.Mesh(new RoundedBoxGeometry(0.078, 0.07, 0.075, 2, 0.014), mats.skin);
+    hand.add(palm);
+    for (let i = 0; i < 4; i++) {
+      const k = new THREE.Mesh(new RoundedBoxGeometry(0.018, 0.026, 0.03, 1, 0.006), mats.skin);
+      k.position.set(-0.028 + i * 0.0187, 0.028, -0.036);
+      k.rotation.x = -0.5;
+      hand.add(k);
+    }
+    const thumb = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.022, 0.024, 1, 0.008), mats.skin);
+    thumb.position.set(-0.014, -0.008, -0.044);
+    thumb.rotation.z = 0.25;
+    hand.add(thumb);
+    this.arm.add(hand);
     this.sleeve = sleeve;
+    this.cuff = cuff;
     this.grip = new THREE.Group();
     this.grip.position.set(0, 0, 0);
     this.grip.rotation.set(-0.6, 0, -0.2);
@@ -226,7 +248,7 @@ export class ViewModel {
     this.sway = new THREE.Vector2();
   }
 
-  setOutfit(hasCoat) { this.sleeve.material = hasCoat ? mats.coat : mats.shirt; }
+  setOutfit(hasCoat) { this.sleeve.material = this.cuff.material = hasCoat ? mats.coat : mats.shirt; }
 
   setHeld(type) {
     if (type === this.heldType) return;
@@ -245,9 +267,11 @@ export class ViewModel {
     const amp = Math.min(speed / 4.5, 1.6) * 0.012;
     this.sway.x += (-lookDelta.x * 0.0004 - this.sway.x) * Math.min(1, dt * 8);
     this.sway.y += (lookDelta.y * 0.0004 - this.sway.y) * Math.min(1, dt * 8);
+    // Empty-handed, the fist rests low at the edge of view
+    this.lower = (this.lower || 0) + ((this.heldType ? 0 : 1) - (this.lower || 0)) * Math.min(1, dt * 6);
     this.group.position.set(
-      this.base.x + Math.sin(this.bob) * amp + this.sway.x,
-      this.base.y + Math.abs(Math.cos(this.bob)) * amp * 0.8 + this.sway.y + Math.sin(performance.now() * 0.0015) * 0.003,
+      this.base.x + Math.sin(this.bob) * amp + this.sway.x + this.lower * 0.03,
+      this.base.y - this.lower * 0.09 + Math.abs(Math.cos(this.bob)) * amp * 0.8 + this.sway.y + Math.sin(performance.now() * 0.0015) * 0.003,
       this.base.z
     );
     let rx = 0, ry = 0, rz = 0, dz = 0;

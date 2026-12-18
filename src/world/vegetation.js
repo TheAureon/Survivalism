@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, SimplexNoise, smoothstep } from '../noise.js';
-import { HALF } from './terrain.js';
+import { HALF, WORLD_SIZE } from './terrain.js';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -219,6 +219,7 @@ export class Vegetation {
     this.terrain = terrain;
     this.time = { value: 0 };
     this.objects = [];
+    this.contacts = [];
     this.falling = [];
     this.grid = new Map();
     this.cellSize = 12;
@@ -296,22 +297,22 @@ export class Vegetation {
 
     // ---------- meshes ----------
     this.makeKind('pine', pineGeometry(rand), [bark, needles], candidates.pine, {
-      vary: [0.03, 0.12], scale: () => 0.8 + rand() * 0.6, radius: 0.4, hp: 6, resource: 'wood', amount: 2, sink: 0.3, shadow: true,
+      vary: [0.03, 0.12], scale: () => 0.8 + rand() * 0.6, radius: 0.4, hp: 6, resource: 'wood', amount: 2, sink: 0.3, shadow: true, contact: 2.3,
     });
     this.makeKind('oak', oakGeometry(rand), [bark, leaves], candidates.oak, {
-      vary: [0.05, 0.14], scale: () => 0.8 + rand() * 0.5, radius: 0.5, hp: 8, resource: 'wood', amount: 2, sink: 0.3, shadow: true,
+      vary: [0.05, 0.14], scale: () => 0.8 + rand() * 0.5, radius: 0.5, hp: 8, resource: 'wood', amount: 2, sink: 0.3, shadow: true, contact: 3.0,
     });
     this.makeKind('birch', birchGeometry(rand), [birchBark, leaves2], candidates.birch, {
-      vary: [0.04, 0.12], scale: () => 0.8 + rand() * 0.4, radius: 0.3, hp: 5, resource: 'wood', amount: 2, sink: 0.3, shadow: true,
+      vary: [0.04, 0.12], scale: () => 0.8 + rand() * 0.4, radius: 0.3, hp: 5, resource: 'wood', amount: 2, sink: 0.3, shadow: true, contact: 1.7,
     });
     const rockGeos = [0, 1, 2].map(() => rockGeometry(rand, noise));
     const rockLists = [[], [], []];
     candidates.rock.forEach((c, i) => rockLists[i % 3].push(c));
     rockGeos.forEach((g, i) => this.makeKind('rock', g, rockMat, rockLists[i], {
-      vary: [0.01, 0.12], scale: () => 0.6 + Math.pow(rand(), 3) * 2.6, radius: 1, hp: 8, resource: 'stone', amount: 2, sink: 0.15, shadow: true, radiusFromScale: true,
+      vary: [0.01, 0.12], scale: () => 0.6 + Math.pow(rand(), 3) * 2.6, radius: 1, hp: 8, resource: 'stone', amount: 2, sink: 0.15, shadow: true, radiusFromScale: true, contact: 1.5,
     }));
     this.makeKind('bush', bushGeometry(rand), bushMat, candidates.bush, {
-      vary: [0.04, 0.14], scale: () => 0.8 + rand() * 0.6, radius: 0, hp: 3, resource: 'fiber', amount: 1, sink: 0.1, shadow: true,
+      vary: [0.04, 0.14], scale: () => 0.8 + rand() * 0.6, radius: 0, hp: 3, resource: 'fiber', amount: 1, sink: 0.1, shadow: true, contact: 1.4,
     });
     // Berries share placement with the first ~60% of bushes
     const bushes = this.objects.filter((o) => o.kind === 'bush');
@@ -332,6 +333,7 @@ export class Vegetation {
     this.makeKind('stone', pebble, rockMat, candidates.stone, {
       scale: () => 0.8 + rand() * 0.5, radius: 0, hp: 0, resource: 'stone', amount: 1, sink: 0.02, pickup: true,
     });
+    this.buildContacts();
   }
 
   makeKind(kind, geo, material, list, opt) {
@@ -349,6 +351,7 @@ export class Vegetation {
       };
       this.objects.push(obj);
       this.addToGrid(obj);
+      if (opt.contact) { this.addContact(obj, opt.contact * sc); obj.shaded = true; }
       return obj;
     });
     this.instanced(geo, material, items, !!opt.shadow, (obj, mesh, i) => {
@@ -362,6 +365,44 @@ export class Vegetation {
       }
       return obj.matrix;
     });
+  }
+
+  // Trees, rocks and bushes darken the ground around their base (a baked
+  // ambient-occlusion map shared by the terrain and the grass), so they sit
+  // in the world instead of floating on it.
+  addContact(obj, r) {
+    obj.contactR = r;
+    this.stamp(obj, 1);
+  }
+
+  stamp(o, sign) {
+    const T = this.terrain, N = T.shadeN, acc = T.shadeAcc;
+    const px = N / WORLD_SIZE, cx = (o.x + HALF) * px, cz = (o.z + HALF) * px, r = o.contactR * px;
+    for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z++) {
+      if (z < 0 || z >= N) continue;
+      for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+        if (x < 0 || x >= N) continue;
+        const d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz) / r;
+        if (d < 1) acc[z * N + x] += sign * 0.4 * (1 - d * d) ** 2.2;
+      }
+    }
+    this.shadeDirty = true;
+  }
+
+  flushShade() {
+    const T = this.terrain, acc = T.shadeAcc, data = T.shadeTex.image.data;
+    for (let i = 0; i < acc.length; i++) data[i] = 255 * (1 - Math.min(0.5, Math.max(0, acc[i])));
+    T.shadeTex.needsUpdate = true;
+    this.shadeDirty = false;
+  }
+
+  buildContacts() { this.flushShade(); }
+
+  // Show or hide an object's instance, with its berries and ground patch
+  showObj(o, on) {
+    o.mesh.setMatrixAt(o.index, on ? o.matrix : ZERO);
+    o.mesh.instanceMatrix.needsUpdate = true;
+    if (o.contactR && o.shaded !== on) { o.shaded = on; this.stamp(o, on ? 1 : -1); }
   }
 
   // Splits instances into spatial chunks so frustum culling can skip them.
@@ -442,8 +483,7 @@ export class Vegetation {
   remove(o, respawnTime) {
     o.alive = false;
     o.respawn = respawnTime;
-    o.mesh.setMatrixAt(o.index, ZERO);
-    o.mesh.instanceMatrix.needsUpdate = true;
+    this.showObj(o, false);
     if (o.berries) {
       o.berries.mesh.setMatrixAt(o.berries.index, ZERO);
       o.berries.mesh.instanceMatrix.needsUpdate = true;
@@ -466,7 +506,7 @@ export class Vegetation {
       const o = this.objects[i];
       if (!o) continue;
       if (!alive) { if (o.alive) this.remove(o, respawn); else o.respawn = respawn; continue; }
-      if (!o.alive) { o.alive = true; o.mesh.setMatrixAt(o.index, o.matrix); o.mesh.instanceMatrix.needsUpdate = true; }
+      if (!o.alive) { o.alive = true; this.showObj(o, true); }
       o.hp = hp;
       if (o.berries) {
         o.berries.ready = regrow < 0;
@@ -531,6 +571,7 @@ export class Vegetation {
   update(dt, elapsed) {
     this.time.value = elapsed;
     if (this.falling.length) this.updateFalling(dt);
+    if (this.shadeDirty) this.flushShade();
     this._acc = (this._acc || 0) + dt;
     if (this._acc < 1) return;
     const step = this._acc;
@@ -541,8 +582,7 @@ export class Vegetation {
         if (o.respawn <= 0) {
           o.alive = true;
           o.hp = o.maxHp;
-          o.mesh.setMatrixAt(o.index, o.matrix);
-          o.mesh.instanceMatrix.needsUpdate = true;
+          this.showObj(o, true);
           if (o.berries) o.berries.ready = false, o.berries.regrow = 120;
         }
       } else if (o.berries && !o.berries.ready) {

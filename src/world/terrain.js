@@ -20,6 +20,10 @@ export const GROUND_GLSL = /* glsl */`
     c *= mix(0.9, 1.08, macro2.g);
     return c;
   }
+  // Baked contact shading from trees, rocks and bushes (1 = open ground)
+  float contactShade(vec2 xz, sampler2D tShade) {
+    return texture2D(tShade, (xz + ${(WORLD_SIZE / 2).toFixed(1)}) / ${WORLD_SIZE.toFixed(1)}).r;
+  }
 `;
 
 // The main island keeps the size it had before the outer islands were added
@@ -42,6 +46,12 @@ export class Terrain {
     }
     this.smooth();
     this.macroTex = textures?.macro;
+    // Contact shade map, painted by the vegetation
+    this.shadeN = 1024;
+    this.shadeAcc = new Float32Array(this.shadeN * this.shadeN);
+    this.shadeTex = new THREE.DataTexture(new Uint8Array(this.shadeN * this.shadeN).fill(255), this.shadeN, this.shadeN, THREE.RedFormat);
+    this.shadeTex.magFilter = this.shadeTex.minFilter = THREE.LinearFilter;
+    this.shadeTex.needsUpdate = true;
     this.mesh = this.buildMesh(textures);
     this.heightTexture = this.buildHeightTexture();
   }
@@ -209,6 +219,7 @@ export class Terrain {
       Object.assign(shader.uniforms, {
         tGrass: { value: tex.grass }, tDirt: { value: tex.dirt }, tRock: { value: tex.rock },
         tSand: { value: tex.sand }, tSnow: { value: tex.snow }, tMacro: { value: tex.macro },
+        tShade: { value: this.shadeTex },
       });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;')
@@ -218,7 +229,7 @@ export class Terrain {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec3 vWPos; varying vec3 vWNorm;
-          uniform sampler2D tGrass, tDirt, tRock, tSand, tSnow, tMacro;
+          uniform sampler2D tGrass, tDirt, tRock, tSand, tSnow, tMacro, tShade;
           ${GROUND_GLSL}
           vec3 tri(sampler2D t, vec2 uv) {
             // two scales mixed to hide tiling
@@ -252,6 +263,7 @@ export class Terrain {
           float snowW = smoothstep(68.0, 74.0, h) * (1.0 - smoothstep(0.4, 0.5, slope));
           col = mix(col, cSnow, snowW);
           col *= 0.9 + grain * 0.25;
+          col *= contactShade(vWPos.xz, tShade);
           // Wet sand / underwater darkening
           col *= mix(1.0, 0.6, 1.0 - smoothstep(-0.2, 0.6, vWPos.y));
           // Light fades with depth, so the deep sea floor is dark
