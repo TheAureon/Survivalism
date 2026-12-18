@@ -9,6 +9,7 @@ import { Shelter } from './world/shelter.js';
 import { Raft } from './world/raft.js';
 import { Fish } from './entities/fish.js';
 import { WorldMap } from './world/map.js';
+import { Decor } from './world/decor.js';
 import { Islets } from './world/islets.js';
 import { Site, buildGhost } from './world/sites.js';
 import { Weather } from './world/weather.js';
@@ -106,6 +107,7 @@ class Game {
     this.weather = new Weather(this.scene, params.get('weather') || 'clear');
     this.env.weather = this.weather;
     this.veg = new Vegetation(this.scene, this.terrain, this.textures, SEED + 1);
+    this.decor = new Decor(this.scene, this.terrain, this.veg, SEED + 7);
     this.grass = new Grass(this.scene, this.terrain, low ? { count: 40000, half: 30 } : undefined);
     if (low) this.env.sun.shadow.mapSize.set(1024, 1024);
     // The story places the wreck, a dead castaway's camp and the summit beacon;
@@ -2278,6 +2280,7 @@ class Game {
 
     const t = this.env.elapsed;
     this.veg.update(dt, t);
+    this.decor.update(this.camera.position);
     this.grass.update(t, this.camera, this.env, this.scene);
     const fireDist = this.campfires.filter((f) => f.lit).reduce((m, f) => Math.min(m, Math.hypot(f.x - this.player.pos.x, f.z - this.player.pos.z)), Infinity);
     this.sound.update(dt, {

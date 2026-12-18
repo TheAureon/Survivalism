@@ -4,6 +4,31 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { WORLD_SIZE, WATER_LEVEL } from './terrain.js';
 import { smoothstep, lerp, mulberry32 } from '../noise.js';
 
+// Height fog: haze collects over low ground and the sea, so distant hills
+// fade in layers while their tops stay clear against the sky.
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth;\n varying float vFogY;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z;\n vFogY = cameraPosition.y + (transpose(mat3(viewMatrix)) * mvPosition.xyz).y;\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
+  uniform vec3 fogColor;
+  varying float vFogDepth;
+  varying float vFogY;
+  #ifdef FOG_EXP2
+    uniform float fogDensity;
+  #else
+    uniform float fogNear;
+    uniform float fogFar;
+  #endif
+#endif`;
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fogH = mix(0.3, 1.0, exp(-max(vFogY, 0.0) / 40.0));
+    float fogFactor = 1.0 - exp(- fogDensity * fogDensity * vFogDepth * vFogDepth * fogH);
+  #else
+    float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+  #endif
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+#endif`;
+
 export const DAY_LENGTH = 14 * 60; // seconds of real time per in-game day
 
 export class Environment {
@@ -26,6 +51,24 @@ export class Environment {
     u.cloudDensity.value = 0.5;
     u.cloudScale.value = 0.00025;
     u.cloudSpeed.value = 0.00003;
+    // Painterly gradient over the physical sky: a deeper, cleaner blue
+    // overhead fading to the pale horizon (the deepening eases off at dusk)
+    this.skyDeep = { value: 1 };
+    this.sky.material.uniforms.uDeep = this.skyDeep;
+    this.sky.material.fragmentShader = this.sky.material.fragmentShader
+      .replace('void main() {', 'uniform float uDeep;\nvoid main() {')
+      .replace('vec3 texColor = ( Lin + L0 ) * 0.04 + sundiscColor + vec3( 0.0, 0.0003, 0.00075 );', `
+        vec3 texColor = ( Lin + L0 ) * 0.04 + sundiscColor + vec3( 0.0, 0.0003, 0.00075 );
+        // (before the clouds are laid over, so they stay white)
+        float up = smoothstep(0.0, 0.25, direction.y);
+        float lum = dot(texColor, vec3(0.299, 0.587, 0.114));
+        // A gentle blue even at the horizon, deepening quickly above it
+        texColor = mix(texColor, lum * vec3(0.7, 0.88, 1.22), 0.6 * uDeep * step(0.0, direction.y));
+        texColor = mix(texColor, lum * vec3(0.5, 0.78, 1.5), up * 0.55 * uDeep);`)
+      .replace('gl_FragColor = vec4( texColor, 1.0 );', `
+        // Dim the whole upper sky, clouds included, so it is not a white glare
+        texColor *= mix(1.0, mix(0.5, 0.36, smoothstep(0.0, 0.3, direction.y)), uDeep * step(0.0, direction.y));
+        gl_FragColor = vec4( texColor, 1.0 );`);
     scene.add(this.sky);
 
     // Separate scene used to bake the sky into an environment map
@@ -247,14 +290,14 @@ export class Environment {
     this.ambientColor.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
 
     // Fog colour approximates the sky at the horizon
-    const fogDay = _c1.setRGB(0.66, 0.72, 0.78);
+    const fogDay = _c1.setRGB(0.66, 0.75, 0.86);
     const fogSunset = _c2.setRGB(0.92, 0.62, 0.42);
     const fogNight = _c3.setRGB(0.025, 0.035, 0.07);
     const fc = this.scene.fog.color;
     fc.copy(fogDay).lerp(fogSunset, golden * 0.85);
     fc.lerp(fogNight, 1 - daylight);
     // Fairly strong haze: distant hills and islands fall back in soft layers
-    this.scene.fog.density = lerp(0.003, 0.0016, daylight) * (w ? w.cur.fog : 1);
+    this.scene.fog.density = lerp(0.003, 0.0021, daylight) * (w ? w.cur.fog : 1);
     if (w) {
       // Grey the fog under heavy cloud
       fc.lerp(_c1.setRGB(0.42, 0.45, 0.48).multiplyScalar(0.15 + daylight * 0.85), clamp01(w.cur.cloud - 0.5) * 1.4);
@@ -268,13 +311,14 @@ export class Environment {
     // Exposure: let the eye adapt a bit at night
     const gloom = w ? clamp01((w.cur.cloud - 0.45) / 0.55) : 0;
     this.renderer.toneMappingExposure = lerp(1.18, 0.88, daylight) * lerp(1, 0.68, gloom) * (1 + twilight * 0.35);
-    u.rayleigh.value = eu.rayleigh.value = lerp(1.7, 0.5, gloom);
+    u.rayleigh.value = eu.rayleigh.value = lerp(2.3, 0.5, gloom);
+    this.skyDeep.value = daylight * (1 - golden * 0.7) * (1 - gloom);
     this.overcast.position.copy(focus);
     this.overcastMat.opacity = gloom * 0.9;
     this.overcastMat.color.setRGB(0.5, 0.53, 0.56).multiplyScalar(0.06 + daylight * 0.94);
     this.starMat.opacity *= 1 - gloom;
     this.moon.material.opacity *= 1 - gloom;
-    u.turbidity.value = eu.turbidity.value = lerp(2.4, 12, gloom);
+    u.turbidity.value = eu.turbidity.value = lerp(1.8, 12, gloom);
 
     // Re-bake environment map every few seconds
     this.envTimer -= dt;
