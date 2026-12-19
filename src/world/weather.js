@@ -56,7 +56,7 @@ export class Weather {
   // Ambient air temperature in °C at a given time of day (0..1) and altitude (m)
   ambient(dayTime, altitude) {
     const daily = 13 + 7 * Math.sin((dayTime - 0.375) * Math.PI * 2);
-    return daily + this.cur.temp - Math.max(0, altitude) * 0.08;
+    return daily + this.cur.temp - Math.max(0, altitude) * 0.03;
   }
 
   update(dt, gh, camera, indoors) {

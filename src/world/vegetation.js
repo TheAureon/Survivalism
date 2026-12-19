@@ -253,7 +253,7 @@ export class Vegetation {
     };
     tryPlace(60000, (x, z) => {
       const h = terrain.heightAt(x, z);
-      if (h < 3 || h > 62) return;
+      if (h < 3 || h > 95) return;
       const slope = terrain.slopeAt(x, z);
       if (slope > 0.3) return;
       const forest = noise.fbm(x * 0.006, z * 0.006, 3) * 0.5 + 0.5;

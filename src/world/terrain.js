@@ -156,10 +156,19 @@ export class Terrain {
     // Mountains rise only where the mask is clearly on, so the lowlands
     // don't sprout lone spikes from the ridge noise
     const mMask = smoothstep(0.08, 0.5, n2.fbm(x * 0.0016 + 70, z * 0.0016 + 20, 2));
-    const mountains = ridge * ridge * 95 * mMask;
+    // A real massif: broad shoulders rising to steep peaks
+    const mountains = (48 + ridge * 35 + ridge * ridge * 100 + Math.pow(ridge, 4) * 130) * Math.pow(mMask, 1.4);
     const detail = n.noise2D(x * 0.04, z * 0.04) * 0.6 + n.noise2D(x * 0.13, z * 0.13) * 0.15;
 
     let h = (base + mountains) * island + detail;
+    // Crags: sharp ridged detail that only appears high up, so peaks are
+    // broken and jagged while the lowlands stay smooth
+    const high = smoothstep(55, 130, h);
+    if (high > 0) {
+      const c1 = n2.ridged(x * 0.011 - 40, z * 0.011 + 90, 4, 0.2);
+      const c2 = n2.ridged(x * 0.032 + 7, z * 0.032 - 3, 3, 0.25);
+      h += (c1 * c1 * 34 + c2 * 9 - 10) * high;
+    }
     return h * island + (1 - island) * -22;
   }
 
@@ -175,7 +184,7 @@ export class Terrain {
           const i = iz * N + ix;
           const avg = (tmp[i - 1] + tmp[i + 1] + tmp[i - N] + tmp[i + N]) * 0.125
             + (tmp[i - N - 1] + tmp[i - N + 1] + tmp[i + N - 1] + tmp[i + N + 1]) * 0.0625 + tmp[i] * 0.25;
-          const w = 1 - smoothstep(30, 60, tmp[i]) * 0.8;
+          const w = 1 - smoothstep(30, 60, tmp[i]) * 0.92;
           H[i] = tmp[i] + (avg - tmp[i]) * w;
         }
       }
@@ -311,11 +320,11 @@ export class Terrain {
           float dirtW = smoothstep(0.66, 0.82, macro2.b) * 0.5 + smoothstep(0.24, 0.36, slope + patchy) * 0.75;
           col = mix(col, cDirt, clamp(dirtW, 0.0, 1.0));
           // Rock comes in with crisp edges, like painted cliff faces
-          float rockW = smoothstep(0.33, 0.42, slope + (macro2.r - 0.5) * 0.3 + patchy * 0.5) + smoothstep(48.0, 60.0, h) * 0.6;
+          float rockW = smoothstep(0.33, 0.42, slope + (macro2.r - 0.5) * 0.3 + patchy * 0.5) + smoothstep(85.0, 105.0, h) * 0.7;
           col = mix(col, cRock, clamp(rockW, 0.0, 1.0));
           float sandW = 1.0 - smoothstep(0.9, 1.4, h);
           col = mix(col, cSand, sandW);
-          float snowW = smoothstep(68.0, 74.0, h) * (1.0 - smoothstep(0.4, 0.5, slope));
+          float snowW = smoothstep(140.0, 165.0, h + (macro2.g - 0.5) * 20.0) * (1.0 - smoothstep(0.55, 0.78, slope + (macro2.r - 0.5) * 0.2));
           col = mix(col, cSnow, snowW);
           // Earthy, uneven surface: texture detail at three scales so the
           // ground never reads as a smooth painted shell
@@ -399,7 +408,7 @@ export class Terrain {
         const h = this.heights[i];
         const slope = this.slopeAt(x, z);
         const dens = this.noise2.fbm(x * 0.02, z * 0.02, 2) * 0.5 + 0.6;
-        let g = (1 - smoothstep(0.2, 0.32, slope)) * smoothstep(1.5, 2.5, h) * (1 - smoothstep(45, 55, h));
+        let g = (1 - smoothstep(0.2, 0.32, slope)) * smoothstep(1.5, 2.5, h) * (1 - smoothstep(75, 95, h));
         g *= clamp(dens, 0, 1);
         data[i * 4] = toHalf(h);
         data[i * 4 + 1] = toHalf(g);
@@ -418,7 +427,7 @@ export class Terrain {
   grassDensityAt(x, z) {
     const slope = this.slopeAt(x, z);
     const h = this.heightAt(x, z);
-    return (1 - smoothstep(0.2, 0.32, slope)) * smoothstep(1.5, 2.5, h) * (1 - smoothstep(45, 55, h));
+    return (1 - smoothstep(0.2, 0.32, slope)) * smoothstep(1.5, 2.5, h) * (1 - smoothstep(75, 95, h));
   }
 
   findSpawn(rand) {
