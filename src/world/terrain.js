@@ -283,11 +283,14 @@ export class Terrain {
           }
           // Surface relief in metres: pebbles and clods, lumps, and broad swells
           float relief(vec2 p, float near, float rock) {
-            float r = dot(texture2D(tDirt, p * 0.55).rgb, vec3(0.333)) * 0.05 * near;
-            r += dot(texture2D(tDirt, p * 0.12 + 0.3).rgb, vec3(0.333)) * 0.22;
+            // Terms weighted by zero are skipped (same result, less work)
+            float r = dot(texture2D(tDirt, p * 0.12 + 0.3).rgb, vec3(0.333)) * 0.22;
             r += texture2D(tMacro, p * 0.03).g * 0.9;
-            r += dot(texture2D(tRock, p * 0.09).rgb, vec3(0.333)) * 0.7 * rock;
-            r += vn(p * 7.0) * 0.025 * near;
+            if (near > 0.0) {
+              r += dot(texture2D(tDirt, p * 0.55).rgb, vec3(0.333)) * 0.05 * near;
+              r += vn(p * 7.0) * 0.025 * near;
+            }
+            if (rock > 0.0) r += dot(texture2D(tRock, p * 0.09).rgb, vec3(0.333)) * 0.7 * rock;
             return r;
           }`)
         .replace('#include <map_fragment>', `
@@ -301,8 +304,13 @@ export class Terrain {
           float grain = dot(tri(tGrass, uv), vec3(0.333));
           // Triplanar stone, so steep faces aren't smeared by a top-down projection
           vec3 bw = pow(abs(normalize(vWNorm)), vec3(4.0)); bw /= bw.x + bw.y + bw.z;
-          float stone = dot(tri(tRock, vWPos.zy * 0.06) * bw.x + tri(tRock, vWPos.xz * 0.06) * bw.y
-                          + tri(tRock, vWPos.xy * 0.06) * bw.z, vec3(0.333));
+          // A face whose weight is under 0.2% can't change the colour by even
+          // one shade step, so its two texture reads are skipped
+          vec3 stoneC = vec3(0.0);
+          if (bw.x > 0.002) stoneC += tri(tRock, vWPos.zy * 0.06) * bw.x;
+          if (bw.y > 0.002) stoneC += tri(tRock, vWPos.xz * 0.06) * bw.y;
+          if (bw.z > 0.002) stoneC += tri(tRock, vWPos.xy * 0.06) * bw.z;
+          float stone = dot(stoneC, vec3(0.333));
 
           vec3 cGrass = groundGrass(vWPos.xz, tMacro);
           vec3 cDirt = mix(L(vec3(0.46, 0.38, 0.28)), L(vec3(0.5, 0.47, 0.42)), macro2.g);
@@ -343,20 +351,30 @@ export class Terrain {
             float aa = 1.0 - smoothstep(0.08, 0.3, length(fwidth(p)) * 9.0);
             float aa2 = 1.0 - smoothstep(0.08, 0.3, length(fwidth(p)) * 3.5);
             float soilW = (1.0 - sandW) * (1.0 - clamp(rockW, 0.0, 1.0)) * (1.0 - snowW);
-            float dark = smoothstep(0.55, 0.75, vn(p * 14.0 + 3.1)) * 0.6 + smoothstep(0.5, 0.8, vn(p * 2.2 + 1.3)) * 0.4;
-            float straw = smoothstep(0.74, 0.8, vn(p * vec2(34.0, 9.0) + 7.7)) * aa;
-            float pebble = smoothstep(0.84, 0.9, vn(p * 22.0 - 1.9)) * aa;
-            col *= 1.0 - dark * 0.22 * aa2 * soilW;
-            col = mix(col, L(vec3(0.6, 0.55, 0.36)), straw * 0.35 * soilW);
-            col = mix(col, L(vec3(0.5, 0.48, 0.44)), pebble * 0.45 * soilW);
-            float rip = ripple(p);
-            float grains = vn(p * 45.0) * aa;
-            float dry = smoothstep(0.6, 1.2, vWPos.y);
-            col *= 1.0 - sandW * aa2 * ((rip - 0.5) * 0.12 * dry + (grains - 0.5) * 0.16);
-            col = mix(col, L(vec3(0.45, 0.44, 0.42)), smoothstep(0.86, 0.9, vn(p * 16.0 + 9.0)) * aa * sandW * 0.45);
+            // Each layer is only worked out where it shows (its weight is not zero)
+            if (soilW > 0.0 && aa2 > 0.0) {
+              float dark = smoothstep(0.55, 0.75, vn(p * 14.0 + 3.1)) * 0.6 + smoothstep(0.5, 0.8, vn(p * 2.2 + 1.3)) * 0.4;
+              col *= 1.0 - dark * 0.22 * aa2 * soilW;
+            }
+            if (soilW > 0.0 && aa > 0.0) {
+              float straw = smoothstep(0.74, 0.8, vn(p * vec2(34.0, 9.0) + 7.7)) * aa;
+              float pebble = smoothstep(0.84, 0.9, vn(p * 22.0 - 1.9)) * aa;
+              col = mix(col, L(vec3(0.6, 0.55, 0.36)), straw * 0.35 * soilW);
+              col = mix(col, L(vec3(0.5, 0.48, 0.44)), pebble * 0.45 * soilW);
+            }
+            if (sandW > 0.0 && aa2 > 0.0) {
+              float rip = ripple(p);
+              float grains = vn(p * 45.0) * aa;
+              float dry = smoothstep(0.6, 1.2, vWPos.y);
+              col *= 1.0 - sandW * aa2 * ((rip - 0.5) * 0.12 * dry + (grains - 0.5) * 0.16);
+            }
+            if (sandW > 0.0 && aa > 0.0)
+              col = mix(col, L(vec3(0.45, 0.44, 0.42)), smoothstep(0.86, 0.9, vn(p * 16.0 + 9.0)) * aa * sandW * 0.45);
             // Rock: cracks and lichen
-            float crack = 1.0 - smoothstep(0.0, 0.05, abs(vn(p * 1.3 + vec2(vWPos.y * 0.8)) - 0.5));
-            col *= 1.0 - crack * 0.35 * aa2 * clamp(rockW, 0.0, 1.0);
+            if (rockW > 0.0 && aa2 > 0.0) {
+              float crack = 1.0 - smoothstep(0.0, 0.05, abs(vn(p * 1.3 + vec2(vWPos.y * 0.8)) - 0.5));
+              col *= 1.0 - crack * 0.35 * aa2 * clamp(rockW, 0.0, 1.0);
+            }
           }
           col *= contactShade(vWPos.xz, tShade);
           // Hollows darker, crests a touch lighter
@@ -378,23 +396,74 @@ export class Terrain {
             float e = 0.12;
             vec2 p = vWPos.xz;
             float sandN = 1.0 - smoothstep(0.9, 1.4, vWPos.y);
-            float h0 = relief(p, near, rk);
-            float gx = (relief(p + vec2(e, 0.0), near, rk) - h0) / e;
-            float gz = (relief(p + vec2(0.0, e), near, rk) - h0) / e;
-            float r0 = ripple(p);
-            gx += (ripple(p + vec2(e, 0.0)) - r0) / e * 0.03 * sandN * near;
-            gz += (ripple(p + vec2(0.0, e)) - r0) / e * 0.03 * sandN * near;
-            vec3 nW = normalize(normalize(vWNorm) - vec3(gx, 0.0, gz) * 1.4 * far);
-            normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+            // Beyond 400 m the tilt is weighted by zero, so it isn't worked out
+            if (far > 0.0) {
+              float h0 = relief(p, near, rk);
+              float gx = (relief(p + vec2(e, 0.0), near, rk) - h0) / e;
+              float gz = (relief(p + vec2(0.0, e), near, rk) - h0) / e;
+              if (sandN * near > 0.0) {
+                float r0 = ripple(p);
+                gx += (ripple(p + vec2(e, 0.0)) - r0) / e * 0.03 * sandN * near;
+                gz += (ripple(p + vec2(0.0, e)) - r0) / e * 0.03 * sandN * near;
+              }
+              vec3 nW = normalize(normalize(vWNorm) - vec3(gx, 0.0, gz) * 1.4 * far);
+              normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+            } else {
+              normal = normalize((viewMatrix * vec4(normalize(vWNorm), 0.0)).xyz);
+            }
           }`)
         .replace('#include <roughnessmap_fragment>', `
           float roughnessFactor = roughness;
           roughnessFactor = mix(0.55, roughnessFactor, smoothstep(-0.3, 0.8, vWPos.y));`);
     };
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.receiveShadow = true;
-    mesh.castShadow = false;
-    return mesh;
+    return this.chunked(geo, mat);
+  }
+
+  // One mesh for the whole 1.6 km map meant every triangle was processed
+  // every frame, even behind the camera. Split it into square chunks that
+  // share the same vertex buffers (so nothing is duplicated): chunks out of
+  // view are skipped, and the near ones are drawn first, so the ground hidden
+  // behind a hill is never shaded. The picture is exactly the same.
+  chunked(geo, mat) {
+    const group = new THREE.Group();
+    const C = 48; // grid cells per chunk side (100 m)
+    const pos = geo.attributes.position;
+    for (let cz = 0; cz < SEGMENTS; cz += C) {
+      for (let cx = 0; cx < SEGMENTS; cx += C) {
+        const idx = [];
+        let minY = Infinity, maxY = -Infinity;
+        for (let iz = cz; iz < Math.min(cz + C, SEGMENTS); iz++) {
+          for (let ix = cx; ix < Math.min(cx + C, SEGMENTS); ix++) {
+            // Same two triangles per cell, in the same order, as PlaneGeometry
+            const a = iz * N + ix, b = (iz + 1) * N + ix, c = (iz + 1) * N + ix + 1, d = iz * N + ix + 1;
+            idx.push(a, b, d, b, c, d);
+          }
+        }
+        for (let iz = cz; iz <= Math.min(cz + C, SEGMENTS); iz++) {
+          for (let ix = cx; ix <= Math.min(cx + C, SEGMENTS); ix++) {
+            const y = pos.getY(iz * N + ix);
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+          }
+        }
+        const part = new THREE.BufferGeometry();
+        for (const [name, attr] of Object.entries(geo.attributes)) part.setAttribute(name, attr);
+        part.setIndex(idx);
+        const x0 = pos.getX(cz * N + cx), z0 = pos.getZ(cz * N + cx);
+        const x1 = pos.getX(Math.min(cz + C, SEGMENTS) * N + Math.min(cx + C, SEGMENTS));
+        const z1 = pos.getZ(Math.min(cz + C, SEGMENTS) * N + Math.min(cx + C, SEGMENTS));
+        part.boundingBox = new THREE.Box3(new THREE.Vector3(Math.min(x0, x1), minY, Math.min(z0, z1)), new THREE.Vector3(Math.max(x0, x1), maxY, Math.max(z0, z1)));
+        part.boundingSphere = part.boundingBox.getBoundingSphere(new THREE.Sphere());
+        const mesh = new THREE.Mesh(part, mat);
+        // Drawn after everything else that's solid: trees, rocks and grass
+        // standing in front of the ground hide it, and the costly ground
+        // shading is then skipped for those pixels
+        mesh.renderOrder = 1;
+        mesh.receiveShadow = true;
+        mesh.castShadow = false;
+        group.add(mesh);
+      }
+    }
+    return group;
   }
 
   // RG half-float texture: R = height, G = grass density

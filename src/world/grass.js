@@ -2,7 +2,7 @@
 // reads terrain height/density from a texture, so it never needs rebuilding.
 import * as THREE from 'three';
 import { mulberry32 } from '../noise.js';
-import { WORLD_SIZE, TERRAIN_N, GROUND_GLSL } from './terrain.js';
+import { WORLD_SIZE, TERRAIN_N, SEGMENTS, GROUND_GLSL } from './terrain.js';
 
 const vertexShader = /* glsl */`
   attribute vec3 offset;
@@ -118,19 +118,19 @@ export class Grass {
     // keep normalised 0..1 in position.y, scale real height via matrix in shader
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setIndex(idx);
-    const offsets = new Float32Array(count * 3);
-    const rnd = new Float32Array(count * 4);
+    // The same blades as ever (same seed, same order), sorted into a grid of
+    // cells so the cells behind the camera, or past where the grass fades
+    // out, can be skipped instead of being worked out and thrown away
+    const G = 8, cw = (2 * half) / G;
+    const cells = Array.from({ length: G * G }, () => ({ off: [], rnd: [] }));
     for (let i = 0; i < count; i++) {
-      offsets[i * 3] = (rand() * 2 - 1) * half;
-      offsets[i * 3 + 2] = (rand() * 2 - 1) * half;
-      rnd[i * 4] = rand();
-      rnd[i * 4 + 1] = rand();
-      rnd[i * 4 + 2] = rand();
-      rnd[i * 4 + 3] = rand();
+      const x = (rand() * 2 - 1) * half, z = (rand() * 2 - 1) * half;
+      const r = [rand(), rand(), rand(), rand()];
+      const gx = Math.min(G - 1, Math.floor((x + half) / cw)), gz = Math.min(G - 1, Math.floor((z + half) / cw));
+      const c = cells[gz * G + gx];
+      c.off.push(x, 0, z);
+      c.rnd.push(...r);
     }
-    geo.setAttribute('offset', new THREE.InstancedBufferAttribute(offsets, 3));
-    geo.setAttribute('rnd', new THREE.InstancedBufferAttribute(rnd, 4));
-    geo.instanceCount = count;
 
     this.uniforms = {
       uCenter: { value: new THREE.Vector3() },
@@ -155,9 +155,65 @@ export class Grass {
       uniforms: this.uniforms,
       side: THREE.DoubleSide,
     });
-    this.mesh = new THREE.Mesh(geo, mat);
-    this.mesh.frustumCulled = false;
+    this.half = half;
+    this.terrain = terrain;
+    this.cells = [];
+    this.mesh = new THREE.Group();
+    cells.forEach((c, k) => {
+      const g = new THREE.InstancedBufferGeometry();
+      g.setAttribute('position', geo.attributes.position);
+      g.setIndex(geo.index);
+      g.setAttribute('offset', new THREE.InstancedBufferAttribute(new Float32Array(c.off), 3));
+      g.setAttribute('rnd', new THREE.InstancedBufferAttribute(new Float32Array(c.rnd), 4));
+      g.instanceCount = c.off.length / 3;
+      const m = new THREE.Mesh(g, mat);
+      m.frustumCulled = false; // placed in the shader; culled by cull() instead
+      const gx = k % G, gz = Math.floor(k / G);
+      this.cells.push({ mesh: m, x0: -half + gx * cw, z0: -half + gz * cw, w: cw });
+      this.mesh.add(m);
+    });
     scene.add(this.mesh);
+  }
+
+  // Show only the cells that can put a blade on screen. The shader wraps the
+  // field around the camera, so a cell lands in one or two places along each
+  // axis; a cell is drawn if any of those pieces is inside the view and
+  // closer than where the blades have faded to nothing.
+  cull(camera) {
+    camera.updateMatrixWorld();
+    _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _f.setFromProjectionMatrix(_m);
+    const h = this.half, c = this.uniforms.uCenter.value, fadeEnd = h * 0.95;
+    const cam = camera.position;
+    for (const cell of this.cells) {
+      const xs = pieces(cell.x0, cell.w, c.x, h, _px), zs = pieces(cell.z0, cell.w, c.z, h, _pz);
+      let show = false;
+      for (let i = 0; i < xs && !show; i++) for (let j = 0; j < zs && !show; j++) {
+        const x0 = _px[i * 2], x1 = _px[i * 2 + 1], z0 = _pz[j * 2], z1 = _pz[j * 2 + 1];
+        const dx = Math.max(x0 - c.x, 0, c.x - x1), dz = Math.max(z0 - c.z, 0, c.z - z1);
+        if (dx * dx + dz * dz >= fadeEnd * fadeEnd) continue;
+        const [lo, hi] = this.heightRange(x0, z0, x1, z1);
+        _b.min.set(x0 - 0.6, lo - 0.6, z0 - 0.6);
+        _b.max.set(x1 + 0.6, hi + 1.0, z1 + 0.6);
+        show = _f.intersectsBox(_b);
+      }
+      cell.mesh.visible = show;
+    }
+  }
+
+  // Lowest and highest ground in a rectangle, from the terrain's height grid
+  heightRange(x0, z0, x1, z1) {
+    const T = this.terrain, H = T.heights, n = SEGMENTS + 1, cs = WORLD_SIZE / SEGMENTS, o = WORLD_SIZE / 2;
+    const i0 = Math.max(0, Math.floor((x0 + o) / cs)), i1 = Math.min(SEGMENTS, Math.ceil((x1 + o) / cs));
+    const j0 = Math.max(0, Math.floor((z0 + o) / cs)), j1 = Math.min(SEGMENTS, Math.ceil((z1 + o) / cs));
+    let lo = Infinity, hi = -Infinity;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const y = H[j * n + i];
+      if (y < lo) lo = y;
+      if (y > hi) hi = y;
+    }
+    if (lo > hi) { lo = -50; hi = 50; } // off the map: be generous
+    return [lo, hi];
   }
 
   update(elapsed, camera, env, scene) {
@@ -176,3 +232,17 @@ export class Grass {
 }
 
 const _sky = new THREE.Color();
+const _m = new THREE.Matrix4(), _f = new THREE.Frustum(), _b = new THREE.Box3();
+const _px = new Float64Array(4), _pz = new Float64Array(4);
+
+// Where an axis range [a, a + w] of the field lands once wrapped into the
+// window [c - h, c + h] around the camera: up to two pieces, written to out
+function pieces(a, w, c, h, out) {
+  let n = 0;
+  const k0 = Math.ceil((c - h - (a + w)) / (2 * h));
+  for (let k = k0; k <= k0 + 1; k++) {
+    const lo = Math.max(a + k * 2 * h, c - h), hi = Math.min(a + w + k * 2 * h, c + h);
+    if (hi >= lo) { out[n * 2] = lo; out[n * 2 + 1] = hi; n++; }
+  }
+  return n;
+}
