@@ -34,6 +34,8 @@ For a single playable file, run `npm run build:single`. It writes `standalone/in
 | `?time=0.9` | Sets the starting time of day (0–1; 0.25 = sunrise, 0.5 = noon, 0.75 = sunset). |
 | `?weather=rain` | Sets the starting weather: `clear`, `cloudy`, `overcast`, `rain` or `storm`. |
 | `?autoplay` | Skips the title screen and pointer lock. Used for automated testing. |
+| `?touch=1` / `?touch=0` | Forces the on-screen touch controls on or off. By default they appear on phones and tablets. |
+| `?quality=high` | On phones and tablets, which start on low quality, uses the full quality settings. |
 
 ## Controls
 | Key | Action |
@@ -56,6 +58,23 @@ For a single playable file, run `npm run build:single`. It writes `standalone/in
 | N | Mute |
 | J | Journal |
 | Esc | Pause |
+
+### On phones and tablets
+Landfall plays on touch screens, best held sideways. On a phone or tablet:
+
+| Touch | Action |
+|---|---|
+| Left thumb, anywhere on the left side | Move (a stick appears where you touch); push it to the rim to sprint |
+| Right thumb, anywhere else | Look |
+| Strike | Hold to wind up, release to strike; drag from it to aim |
+| Guard | Block, brace a spear or ready a throw |
+| E / F | The two interactions, as on a keyboard |
+| Jump | Jump, or swim up |
+| Hotbar | Tap a slot to take that item in hand |
+| Put away / Drop | Appear while you hold something |
+| Bag, Map, Journal, View, Sleep, ❚❚ | Inventory and crafting, map, journal, camera, sleep, pause |
+
+In the inventory, tap an item for its actions and drag it to move it; tap with a second finger while dragging to rotate it. Hints name the on-screen buttons instead of keys. Phones start on low quality to keep the frame rate up, and the game asks for full screen when you press **Begin**.
 
 ## Story
 
