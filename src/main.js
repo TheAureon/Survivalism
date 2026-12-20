@@ -73,9 +73,14 @@ function fmtMinutes(m) {
 class Game {
   constructor() {
     this.canvas = document.getElementById('game');
-    const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' }));
+    // The scene is drawn into the grade's own smoothed (multisampled) buffer and
+    // only the finished picture reaches the page, so the page's canvas needs
+    // neither its own smoothing nor a depth buffer
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, depth: false, powerPreference: 'high-performance' }));
     const low = params.get('quality') === 'low';
-    r.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio, 1.5));
+    // Always the screen's full sharpness, on every setting: speed comes from
+    // drawing less, never from a blurrier picture
+    r.setPixelRatio(window.devicePixelRatio);
     r.setSize(window.innerWidth, window.innerHeight);
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
@@ -2256,11 +2261,21 @@ class Game {
   loop(time) {
     requestAnimationFrame(this.loop);
     this.timer.update(time);
-    const dt = Math.max(0, Math.min(this.timer.getDelta(), 0.05));
+    const raw = Math.max(0, this.timer.getDelta());
+    const dt = Math.min(raw, 0.05);
     const inp = this.input;
 
     if (this.running) {
-      this.simulate(dt * this.juice.timeScale(dt));
+      // Below 20 fps a frame covers more than 0.05 s. The game used to drop
+      // the rest, so a slow frame rate also meant slow motion; now the time
+      // is made up in up to three steps (anything slower than ~7 fps still
+      // slows down, rather than letting things jump)
+      const steps = Math.min(3, Math.max(1, Math.ceil(raw / 0.05 - 1e-6)));
+      const step = Math.min(raw / steps, 0.05);
+      for (let i = 0; i < steps; i++) {
+        if (i > 0) { if (!this.running) break; inp.endFrame(); } // a key press or mouse move counts once
+        this.simulate(step * this.juice.timeScale(step));
+      }
       this.saveTimer = (this.saveTimer ?? AUTOSAVE_EVERY) - dt;
       if (this.saveTimer <= 0) this.autoSave();
     } else if (!this.started) {
@@ -2295,6 +2310,7 @@ class Game {
     this.juice.update(dt, (x, z) => this.terrain.heightAt(x, z));
     if (this.running) this.juice.applyCamera(dt, this.player.sprinting);
     this.grade.apply(this.env.grade);
+    this.grass.cull(this.camera);
     this.grade.render(this.camera);
     inp.endFrame();
   }

@@ -30,7 +30,7 @@ For a single playable file, run `npm run build:single`. It writes `standalone/in
 ### URL options
 | Option | Effect |
 |---|---|
-| `?quality=low` | Less grass, smaller shadow map, pixel ratio of 1. Use it on weaker GPUs. |
+| `?quality=low` | Less grass, smaller shadow map, no multisampling. Use it on weaker GPUs. Every setting draws at the screen's full sharpness. |
 | `?time=0.9` | Sets the starting time of day (0–1; 0.25 = sunrise, 0.5 = noon, 0.75 = sunset). |
 | `?weather=rain` | Sets the starting weather: `clear`, `cloudy`, `overcast`, `rain` or `storm`. |
 | `?autoplay` | Skips the title screen and pointer lock. Used for automated testing. |

@@ -1,16 +1,21 @@
-// Final image: the scene is rendered, tone-mapped by OutputPass, then
-// colour-graded in display space. The grade follows the time of day
+// Final image: the scene is rendered, then tone-mapped and colour-graded in
+// display space in a single full-screen step. The grade follows the time of day
 // (set from Environment): warm low sun, cool moonlight, a gentle contrast
 // curve, saturation, split toning, a soft vignette and dither.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
-const GradeShader = {
+// Tone mapping and conversion to the screen's colours (exactly what three's
+// OutputPass does), followed straight away by the grade. These used to be two
+// passes, with the in-between picture written to and read back from a
+// full-size, 4x multisampled buffer; doing both in one pass gives the same
+// picture without that round trip.
+const FinalShader = {
   uniforms: {
     tDiffuse: { value: null },
+    toneMappingExposure: { value: 1 },
     uTint: { value: new THREE.Color(1, 1, 1) },
     uShadow: { value: new THREE.Color(0, 0, 0) },
     uHigh: { value: new THREE.Color(0, 0, 0) },
@@ -20,17 +25,40 @@ const GradeShader = {
     uSeed: { value: 0 },
   },
   vertexShader: /* glsl */`
+    precision highp float;
+    uniform mat4 modelViewMatrix;
+    uniform mat4 projectionMatrix;
+    attribute vec3 position;
+    attribute vec2 uv;
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
   `,
   fragmentShader: /* glsl */`
+    precision highp float;
     uniform sampler2D tDiffuse;
+    #include <tonemapping_pars_fragment>
+    #include <colorspace_pars_fragment>
     uniform vec3 uTint, uShadow, uHigh;
     uniform float uSat, uContrast, uVignette, uSeed;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uSeed) * 43758.5453); }
     void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      vec4 o = texture2D(tDiffuse, vUv);
+      // Output: tone mapping, then the screen's colour space
+      #ifdef NEUTRAL_TONE_MAPPING
+        o.rgb = NeutralToneMapping(o.rgb);
+      #elif defined( ACES_FILMIC_TONE_MAPPING )
+        o.rgb = ACESFilmicToneMapping(o.rgb);
+      #elif defined( AGX_TONE_MAPPING )
+        o.rgb = AgXToneMapping(o.rgb);
+      #elif defined( LINEAR_TONE_MAPPING )
+        o.rgb = LinearToneMapping(o.rgb);
+      #endif
+      #ifdef SRGB_TRANSFER
+        o = sRGBTransferOETF(o);
+      #endif
+      // Grade
+      vec3 c = o.rgb;
       c *= uTint;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // Split toning: colour the shadows and the highlights separately
@@ -50,6 +78,38 @@ const GradeShader = {
   `,
 };
 
+class FinalPass extends Pass {
+  constructor() {
+    super();
+    this.uniforms = THREE.UniformsUtils.clone(FinalShader.uniforms);
+    this.material = new THREE.RawShaderMaterial({
+      name: 'FinalShader', uniforms: this.uniforms,
+      vertexShader: FinalShader.vertexShader, fragmentShader: FinalShader.fragmentShader,
+    });
+    this.quad = new FullScreenQuad(this.material);
+    this.key = null;
+  }
+
+  render(renderer, writeBuffer, readBuffer) {
+    this.uniforms.tDiffuse.value = readBuffer.texture;
+    this.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
+    const key = renderer.outputColorSpace + '/' + renderer.toneMapping;
+    if (key !== this.key) {
+      this.key = key;
+      const d = (this.material.defines = {});
+      if (THREE.ColorManagement.getTransfer(renderer.outputColorSpace) === THREE.SRGBTransfer) d.SRGB_TRANSFER = '';
+      const tm = renderer.toneMapping;
+      if (tm === THREE.NeutralToneMapping) d.NEUTRAL_TONE_MAPPING = '';
+      else if (tm === THREE.ACESFilmicToneMapping) d.ACES_FILMIC_TONE_MAPPING = '';
+      else if (tm === THREE.AgXToneMapping) d.AGX_TONE_MAPPING = '';
+      else if (tm === THREE.LinearToneMapping) d.LINEAR_TONE_MAPPING = '';
+      this.material.needsUpdate = true;
+    }
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.quad.render(renderer);
+  }
+}
+
 export class Grade {
   constructor(renderer, scene, camera, { low = false } = {}) {
     this.renderer = renderer;
@@ -59,8 +119,7 @@ export class Grade {
     this.composer = new EffectComposer(renderer, target);
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
-    this.composer.addPass(new OutputPass());
-    this.pass = new ShaderPass(GradeShader);
+    this.pass = new FinalPass();
     this.composer.addPass(this.pass);
     this.u = this.pass.uniforms;
   }

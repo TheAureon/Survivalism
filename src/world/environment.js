@@ -69,6 +69,10 @@ export class Environment {
         // Dim the whole upper sky, clouds included, so it is not a white glare
         texColor *= mix(1.0, mix(0.5, 0.36, smoothstep(0.0, 0.3, direction.y)), uDeep * step(0.0, direction.y));
         gl_FragColor = vec4( texColor, 1.0 );`);
+    // The sky sits at the very back (Sky.js pins it to the far plane), so it
+    // can be drawn after every solid thing: it then only works out the pixels
+    // where sky actually shows, instead of the whole screen. Same picture.
+    this.sky.renderOrder = 10;
     scene.add(this.sky);
 
     // Separate scene used to bake the sky into an environment map
@@ -143,6 +147,8 @@ export class Environment {
       new THREE.MeshStandardMaterial({ color: new THREE.Color(0.045, 0.045, 0.04), roughness: 1 }),
     );
     bed.position.y = -22.6;
+    // After the island's ground (see Terrain.chunked), which hides most of it
+    bed.renderOrder = 2;
     scene.add(bed);
 
     this.update(0, new THREE.Vector3());
