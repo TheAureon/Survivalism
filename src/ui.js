@@ -396,6 +396,9 @@ export class UI {
       const from = document.createElement('div');
       from.className = 'from';
       from.textContent = feats.records;
+      const keep = document.createElement('div');
+      keep.className = 'keep';
+      keep.textContent = feats.keep || '';
       const grid = document.createElement('div');
       grid.className = 'feats';
       for (const f of feats.all) {
@@ -405,9 +408,17 @@ export class UI {
         d.innerHTML = '<b></b><span></span>';
         d.firstChild.textContent = got ? f.name : '???';
         d.lastChild.textContent = f.desc;
+        const pr = !got && feats.prog?.(f.id);
+        if (pr && pr[0] > 0) {
+          const bar = document.createElement('i');
+          bar.className = 'prog';
+          bar.style.setProperty('--p', (pr[0] / pr[1]).toFixed(3));
+          bar.dataset.n = `${pr[0]}/${pr[1]}`;
+          d.appendChild(bar);
+        }
         grid.appendChild(d);
       }
-      page.append(h, from, grid);
+      page.append(h, from, keep, grid);
       return;
     }
     const pg = PAGES.find((x) => x.id === this.journalPage);

@@ -12,6 +12,7 @@ import { Fish } from './entities/fish.js';
 import { WorldMap } from './world/map.js';
 import { Decor } from './world/decor.js';
 import { Islets } from './world/islets.js';
+import { Flotsam, TIERS } from './world/flotsam.js';
 import { Site, buildGhost } from './world/sites.js';
 import { Snare, DryingRack, Chest, DRY_HOURS, RACK_SLOTS } from './world/camp.js';
 import { Weather } from './world/weather.js';
@@ -117,6 +118,7 @@ class Game {
     // you come ashore on the beach beside the wreck
     this.lore = new Lore(this.scene, this.terrain, this.veg, SEED + 5, this.terrain.findSpawn(rand));
     this.islets = new Islets(this.scene, this.terrain, this.textures);
+    this.flotsam = new Flotsam(this.scene, this.terrain);
     this.fish = new Fish(this.scene, this.terrain);
     this.map = new WorldMap(this.terrain);
     this.spawnPoint = this.lore.landing.clone();
@@ -267,6 +269,7 @@ class Game {
         this.started = true;
         this.exitTitleLook();
         if (!params.has('autoplay') && !this.loaded) this.playIntro();
+        if (!this.loaded) this.grantKeepsakes();
         this.player.setMode(this.player.mode);
         this.player.updateCamera(1);
         this.refreshSaveMenu();
@@ -546,6 +549,7 @@ class Game {
     for (const sh of this.shelters) marks.push({ x: sh.x, z: sh.z, type: 'shelter' });
     for (const r of this.rafts) marks.push({ x: r.x, z: r.z, type: 'raft', always: true });
     for (const c of this.chests) marks.push({ x: c.x, z: c.z, type: 'chest' });
+    for (const o of this.flotsam.list) marks.push({ x: o.x, z: o.z, type: 'drift', tier: o.tier, color: TIERS[o.tier].color, always: true });
     return marks;
   }
 
@@ -616,6 +620,45 @@ class Game {
     this.inv.add('wood', 1);
     this.sound.pickup();
     this.ui.log('The crate held sodden flour, a coil of good rope and a broken stave. You cut the rope into usable lengths.');
+  }
+
+  // Flotsam on the beach: a small, random reward that is new every dawn
+  searchFlotsam(o) {
+    const got = this.flotsam.open(o);
+    for (const [id, n] of got) this.inv.add(id, n);
+    const T = TIERS[o.tier];
+    const list = got.map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`).join(', ');
+    this.ui.toast(T.name, list, `drift ${o.tier}`);
+    this.ui.log(`You cut open the ${T.name.toLowerCase()}: ${list}.`);
+    const at = new THREE.Vector3(o.x, o.y + 0.4, o.z);
+    if (o.tier === 'treasure' || o.tier === 'rare') {
+      this.sound.record();
+      this.juice.burst(at, 'ember', o.tier === 'treasure' ? 40 : 22, { speed: 2.2, up: 3.5, size: 0.035, life: 1.3, gravity: 2 });
+      this.juice.shake(o.tier === 'treasure' ? 0.3 : 0.15);
+      this.juice.stop(0.06);
+    } else {
+      this.sound.task();
+      this.juice.burst(at, 'wood', 10, { speed: 1.6, up: 2, size: 0.05, life: 0.7 });
+    }
+    this.chron.event('drift', o.tier);
+  }
+
+  // Keepsakes: what feats from earlier lives let every new life start with
+  grantKeepsakes() {
+    const ks = this.chron.keepsakes();
+    if (!ks.length) return;
+    for (const k of ks) for (const [id, n] of k.items) this.inv.add(id, n);
+    this.ui.log(`You remember what the island taught you. You start with ${ks.map((k) => k.text).join(', ')}.`);
+  }
+
+  // The dawn tide, with better odds on a task streak
+  driftAtDawn() {
+    // Only a streak that is still alive (yesterday's tasks all done) counts
+    const c = this.chron;
+    const luck = c.tasks?.all ? Math.min(1, c.streak / 5) : 0;
+    // The very first dawn always brings something worth opening
+    const first = !this.chron.records.drifts && !this.flotsam.list.length;
+    return this.flotsam.spawn(luck, first ? { tier: 'uncommon' } : {});
   }
 
   updateRafts(dt) {
@@ -791,6 +834,7 @@ class Game {
     this.endSleep(null);
     document.getElementById('death').classList.add('hidden');
     this.ui.log('You wake up on the shore again…');
+    this.grantKeepsakes();
     this.input.lock();
     if (params.has('autoplay')) this.running = true;
   }
@@ -816,7 +860,8 @@ class Game {
     const short = !L.recordNights && L.best > L.nights ? `<div class="dim">${L.best - L.nights} more night${L.best - L.nights === 1 ? '' : 's'} would have beaten your best (${L.best}).</div>` : '';
     document.getElementById('death-stats').innerHTML =
       `${rec}<div>Nights survived: <b>${L.nights}</b>  ·  Kills: <b>${L.kills}</b>  ·  Trees felled: <b>${L.felled}</b>  ·  Crafted: <b>${L.crafted}</b></div>${short}` +
-      `<div class="dim">${this.chron.summary()}  ·  Lives: ${L.lives}. Your skill and feats carry over.</div>`;
+      `<div class="dim">${this.chron.summary()}  ·  Lives: ${L.lives}. Your skill and feats carry over.</div>` +
+      (this.chron.keepsakeLine() ? `<div class="keep">${this.chron.keepsakeLine()}</div>` : '');
     document.getElementById('death').classList.remove('hidden');
     this.refreshSaveMenu();
     this.input.unlock();
@@ -944,6 +989,7 @@ class Game {
     c.has = (what) => {
       if (what === 'axe') return this.inv.count('axe') > 0;
       if (what === 'blade') return !!this.findTool('blade');
+      if (what === 'flotsam') return this.flotsam.list.length > 0;
       if (what === 'fire') return this.campfires.some((f) => f !== this.beacon && f.lit) || this.inv.count('bow_drill') > 0;
       return true;
     };
@@ -965,14 +1011,22 @@ class Game {
       if (kind === 'kills') this.ui.toast('New record', `${n} kills in one life`, 'record');
       this.sound.record();
     };
-    this.ui.feats = () => ({ all: FEATS, have: Object.keys(c.records.feats), records: c.summary() });
+    c.onKeepsake = (k) => {
+      setTimeout(() => {
+        this.ui.toast('Keepsake unlocked', `Every new life starts with ${k.text}`, 'record');
+        this.sound.allTasks();
+      }, 900);
+    };
+    this.ui.feats = () => ({ all: FEATS, have: Object.keys(c.records.feats), records: c.summary(), keep: c.keepsakeLine(), prog: (id) => c.featProgress(id) });
   }
 
   // Dawn: a banner for every night you live through
   announceDawn(d) {
     const sub = `You survived the night  ·  ${d.nights} night${d.nights === 1 ? '' : 's'} this life  ·  best ${d.best}`;
-    this.ui.dawnBanner(this.env.day, sub, d.record ? 'New record' : d.streak > 1 ? `Task streak: ${d.streak} days` : '');
+    const drift = d.drift ? `${d.drift.tier === 'rare' || d.drift.tier === 'treasure' ? 'Something glints' : 'Something has washed up'} on the shore` : '';
+    this.ui.dawnBanner(this.env.day, sub, d.record ? 'New record' : d.streak > 1 ? `Task streak: ${d.streak} days${drift ? `  ·  ${drift}` : ''}` : drift);
     if (d.record) { this.sound.record(); this.juice.shake(0.15); } else this.sound.dawn();
+    if (d.drift) this.hint('drift', 'The tide brought something in overnight. Look for the glint on the shore; it is marked on your map [M].', 1);
   }
 
   // Where a swing meets a tree, rock or bush (for particles)
@@ -1407,6 +1461,7 @@ class Game {
     const note = this.lore.noteNear(p);
     const crate = this.lore.crateNear(p);
     const cache = this.islets.cacheNear(p);
+    const drift = this.flotsam.near(p);
     const raft = this.player.raft || this.rafts.find((r) => r.near(p.x, p.z));
     if (this.player.raft) {
       prompt = '[E] Step off the raft';
@@ -1414,6 +1469,9 @@ class Game {
     } else if (cache) {
       prompt = '[E] Search the washed-up chest';
       action = () => this.searchCache(cache);
+    } else if (drift) {
+      prompt = `[E] Search the ${TIERS[drift.tier].name.toLowerCase()}`;
+      action = () => this.searchFlotsam(drift);
     } else if (raft && !this.player.swimming) {
       prompt = '[E] Board the raft';
       action = () => this.boardRaft(raft);
@@ -2346,6 +2404,7 @@ class Game {
     const litFires = this.campfires.filter((f) => f.lit);
     this.updateBeacon(gh);
     this.updateRafts(dt);
+    this.flotsam.update(dt, this.camera.position);
     for (const e of this.wildlife.update(dt, gh, this.player, this.env, litFires)) {
       const d = Math.hypot(e.a.pos.x - p.x, e.a.pos.z - p.z);
       if (e.type === 'bite') this.resolveBite(e.a);
@@ -2444,7 +2503,7 @@ class Game {
 
   updateChronicle(dt) {
     const c = this.chron;
-    const d = c.tick(this.env.totalHours);
+    const d = c.tick(this.env.totalHours, () => this.driftAtDawn());
     if (d && this.stats.alive) this.pendingDawn = d;
     if (this.pendingDawn && !this.sleeping) { this.announceDawn(this.pendingDawn); this.pendingDawn = null; }
     // Distance walked counts for the explore task

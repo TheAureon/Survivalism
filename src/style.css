@@ -312,6 +312,17 @@ img.gi { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 .toast.task b { color: #c4e2a6; }
 .toast.record { border-color: rgba(255,170,80,0.8); box-shadow: 0 0 18px rgba(255,160,60,0.35); }
 .toast.record b { color: #ffbf6a; }
+.toast.drift.uncommon { border-color: rgba(159,220,122,0.6); }
+.toast.drift.uncommon b { color: #b8e89a; }
+.toast.drift.rare { border-color: rgba(108,196,255,0.8); box-shadow: 0 0 18px rgba(108,196,255,0.35); }
+.toast.drift.rare b { color: #8fd2ff; }
+.toast.drift.treasure { border-color: rgba(255,192,64,0.95); box-shadow: 0 0 26px rgba(255,180,50,0.55); }
+.toast.drift.treasure b { color: #ffd060; }
+.keep { color: #8a6a2c; font-size: 13px; margin: 4px 0 10px; font-family: system-ui, sans-serif; }
+#death-stats .keep { color: #e6c98a; margin-top: 8px; }
+.feats div { position: relative; }
+.feats i.prog { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: linear-gradient(90deg, #c9a862 calc(var(--p) * 100%), rgba(90,70,40,0.18) 0); }
+.feats i.prog::after { content: attr(data-n); position: absolute; right: 8px; top: 6px; font-size: 11px; font-style: normal; color: #6a5a3c; font-family: system-ui, sans-serif; }
 .toast.close b { color: #ffb3a0; }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-10px) scale(0.92); } 7% { opacity: 1; transform: scale(1.04); } 12% { transform: none; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
 

@@ -1,7 +1,9 @@
 // The survivor's chronicle: records that outlive any one life, feats
 // (milestones), and three small tasks set each dawn with a daily streak.
 // Records and feats live in their own local storage key, so they survive
-// death, "New game" and the save being erased. The current life's tally,
+// death, "New game" and the save being erased. Feats also unlock
+// keepsakes: things every new life starts with, so a death still moves
+// you forward. The current life's tally,
 // today's tasks and the streak go into the save game.
 import { mulberry32 } from './noise.js';
 
@@ -39,9 +41,34 @@ export const FEATS = [
   { id: 'thread', name: 'By a Thread', desc: 'Recover after falling below 10 health.' },
   { id: 'pack', name: 'Pack Mule', desc: 'Craft a pack.' },
   { id: 'coat', name: 'Dressed for Winter', desc: 'Craft the fur coat.' },
+  { id: 'drift1', name: 'Beachcomber', desc: 'Search flotsam washed up at dawn.' },
+  { id: 'drift10', name: 'Tide Reader', desc: 'Search 10 bundles of flotsam (all lives).' },
+  { id: 'treasure', name: 'Sealed Tin', desc: 'Find a ship\'s tin in the flotsam.' },
   { id: 'streak3', name: 'Routine', desc: 'Finish every task 3 days running.' },
   { id: 'pages', name: 'Marlow\'s Story', desc: 'Find every journal page.' },
   { id: 'rescued', name: 'Landfall', desc: 'Be rescued.' },
+];
+
+// How far along an unfinished feat is: [have, need]
+const PROGRESS = {
+  nights3: (c) => [c.life.nights, 3],
+  nights7: (c) => [c.life.nights, 7],
+  nights14: (c) => [c.life.nights, 14],
+  fell25: (c) => [c.records.totalFelled, 25],
+  block10: (c) => [c.records.blocks, 10],
+  drift10: (c) => [c.records.drifts, 10],
+  streak3: (c) => [c.streak, 3],
+};
+
+// Unlocked by the number of feats earned; each new life starts with them
+export const KEEPSAKES = [
+  { feats: 3, items: [['flake', 1]], text: 'a sharp flake' },
+  { feats: 6, items: [['cordage', 3]], text: '3 cordage' },
+  { feats: 10, items: [['bow_drill', 1]], text: 'a bow drill' },
+  { feats: 14, items: [['waterskin', 1]], text: 'a waterskin' },
+  { feats: 18, items: [['knife', 1]], text: 'a stone knife' },
+  { feats: 23, items: [['bandage', 2], ['jerky', 2]], text: '2 bandages and 2 jerky' },
+  { feats: 29, items: [['axe', 1]], text: 'a stone axe' },
 ];
 
 // Daily tasks. `ev` is the event that counts, `of` narrows it.
@@ -57,11 +84,12 @@ const TASKS = [
   { id: 'boil', text: 'Boil water', ev: 'boil', n: [1, 1], needs: 'fire' },
   { id: 'fuel', text: 'Feed a fire {n} times', ev: 'fuel', n: [3, 5], needs: 'fire' },
   { id: 'explore', text: 'Walk {n} m', ev: 'walk', n: [400, 700] },
+  { id: 'drift', text: 'Search the flotsam on the shore', ev: 'drift', n: [1, 1], needs: 'flotsam' },
 ];
 
 const blankRecords = () => ({
   bestNights: 0, bestKills: 0, lives: 0, rescues: 0, fastestRescue: 0,
-  totalKills: 0, totalNights: 0, totalFelled: 0, blocks: 0, bestStreak: 0, feats: {},
+  totalKills: 0, totalNights: 0, totalFelled: 0, blocks: 0, bestStreak: 0, drifts: 0, feats: {},
 });
 const blankLife = () => ({ nights: 0, kills: 0, felled: 0, crafted: 0, walked: 0, recordNights: false, recordKills: false, lowest: 100 });
 
@@ -77,6 +105,7 @@ export class Chronicle {
     this.onTask = () => {};
     this.onAllTasks = () => {};
     this.onRecord = () => {};
+    this.onKeepsake = () => {};
     this.has = () => true; // has('axe'|'blade'|'fire') — what tasks make sense yet
   }
 
@@ -97,6 +126,27 @@ export class Chronicle {
     this.records.feats[id] = Date.now();
     this.persist();
     this.onFeat(f, this.featCount, FEATS.length);
+    const k = KEEPSAKES.find((x) => x.feats === this.featCount);
+    if (k) this.onKeepsake(k, this.nextKeepsake());
+  }
+
+  // [have, need] for a feat that counts up, or null
+  featProgress(id) {
+    const f = PROGRESS[id];
+    if (!f || this.records.feats[id]) return null;
+    const [have, need] = f(this);
+    return [Math.min(have || 0, need), need];
+  }
+
+  keepsakes() { return KEEPSAKES.filter((k) => this.featCount >= k.feats); }
+  nextKeepsake() { return KEEPSAKES.find((k) => this.featCount < k.feats) || null; }
+
+  keepsakeLine() {
+    const have = this.keepsakes(), next = this.nextKeepsake();
+    const parts = [];
+    if (have.length) parts.push(`Each life starts with ${have.map((k) => k.text).join(', ')}`);
+    if (next) { const n = next.feats - this.featCount; parts.push(`${n} more feat${n === 1 ? '' : 's'} to keep ${next.text}`); }
+    return parts.join('  ·  ');
   }
 
   // Everything the game reports goes through here
@@ -131,6 +181,12 @@ export class Chronicle {
     else if (ev === 'impale') this.feat('impale');
     else if (ev === 'walk') L.walked += n;
     else if (ev === 'page' && extra.all) this.feat('pages');
+    else if (ev === 'drift') {
+      R.drifts = (R.drifts || 0) + 1;
+      this.feat('drift1');
+      if (R.drifts >= 10) this.feat('drift10');
+      if (of === 'treasure') this.feat('treasure');
+    }
     this.progress(ev, of, n);
     if (ev !== 'walk') this.persist();
   }
@@ -180,7 +236,8 @@ export class Chronicle {
   }
 
   // Called every frame with the hour count; returns true at a new dawn
-  tick(totalHours) {
+  // `atDawn` runs before the new tasks are set (the tide comes in first)
+  tick(totalHours, atDawn = null) {
     const dawn = Math.floor((totalHours - 6) / 24);
     if (this.dawn == null) {
       this.dawn = dawn;
@@ -202,8 +259,9 @@ export class Chronicle {
       if (R.lives > 0 && !L.recordNights) { record = true; L.recordNights = true; }
     }
     this.persist();
+    const drift = atDawn?.() || null;
     this.newTasks(dawn);
-    return { nights: L.nights, best: R.bestNights, record, streak: this.streak };
+    return { nights: L.nights, best: R.bestNights, record, streak: this.streak, drift };
   }
 
   // A life ends: returns a summary for the death screen
@@ -244,6 +302,8 @@ export class Chronicle {
     parts.push(`Feats ${this.featCount}/${FEATS.length}`);
     if (R.bestStreak) parts.push(`Best streak ${R.bestStreak}`);
     if (R.rescues) parts.push(`Rescued ${R.rescues}×`);
+    const next = this.nextKeepsake();
+    if (next) parts.push(`Next keepsake in ${next.feats - this.featCount}`);
     return parts.join('  /  ');
   }
 }
