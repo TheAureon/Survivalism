@@ -28,6 +28,10 @@ export const FEATS = [
   { id: 'islands', name: 'Island Hopper', desc: 'Set foot on every outer island.' },
   { id: 'cartographer', name: 'Cartographer', desc: 'Explore most of the main island.' },
   { id: 'wolf', name: 'Wolfbane', desc: 'Kill a wolf.' },
+  { id: 'boar', name: 'Tusker', desc: 'Kill a wild boar.' },
+  { id: 'longshot', name: 'Bullseye', desc: 'Kill an animal with an arrow from over 30 m.' },
+  { id: 'trapper', name: 'Trapper', desc: 'Catch a rabbit in a snare.' },
+  { id: 'jerky', name: 'Provisions', desc: 'Dry meat or fish on a rack.' },
   { id: 'head', name: 'Clean Kill', desc: 'Kill an animal with a blow to the head.' },
   { id: 'thrown', name: 'Long Shot', desc: 'Kill an animal with a thrown weapon.' },
   { id: 'impale', name: 'Hold the Line', desc: 'Let a wolf run onto your braced spear.' },
@@ -118,10 +122,11 @@ export class Chronicle {
       if (of === 'axe') this.feat('axe');
       if (of === 'woven_pack' || of === 'hide_pack') this.feat('pack');
       if (of === 'fur_coat') this.feat('coat');
-    } else if (ev === 'build') this.feat(of === 'campfire' ? 'firering' : 'shelter');
+    } else if (ev === 'build') { if (of === 'campfire') this.feat('firering'); else if (of === 'shelter') this.feat('shelter'); }
     else if (ev === 'ignite') this.feat('firestarter');
     else if (ev === 'boil') this.feat('boil');
     else if (ev === 'gain' && of === 'cooked_meat') this.feat('cook');
+    else if (ev === 'gain' && (of === 'jerky' || of === 'dried_fish')) this.feat('jerky');
     else if (ev === 'block') { R.blocks++; if (R.blocks >= 10) this.feat('block10'); }
     else if (ev === 'impale') this.feat('impale');
     else if (ev === 'walk') L.walked += n;

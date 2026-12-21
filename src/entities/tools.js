@@ -1,6 +1,7 @@
 // Meshes for held items. Each is built with the grip at the origin and the
 // handle pointing along +Y.
 import * as THREE from 'three';
+import { buildSnare, buildRack, buildChest } from '../world/camp.js';
 
 const wood = new THREE.MeshStandardMaterial({ color: 0x6e4b2c, roughness: 0.85 });
 const stone = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 0.9, flatShading: true });
@@ -289,6 +290,103 @@ export function createItemMesh(type) {
       for (const m of [dome, rim]) { m.castShadow = true; g.add(m); }
       break;
     }
+    case 'bow': {
+      // A curved stave held at the grip, strung with cord
+      const stave = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.016, 5, 18, Math.PI * 0.62), wood);
+      stave.rotation.z = Math.PI - Math.PI * 0.31;
+      stave.position.set(0.68, 0, 0);
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.12, 6), binding);
+      grip.position.set(-0.06, 0, 0);
+      const ends = Math.sin(Math.PI * 0.31) * 0.75;
+      const string = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, ends * 2, 3), clothMat);
+      string.position.set(0.68 - Math.cos(Math.PI * 0.31) * 0.75, 0, 0);
+      g.add(stave, grip, string);
+      g.userData.string = string;
+      g.traverse((o) => { o.castShadow = true; });
+      break;
+    }
+    case 'arrow': {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.72, 5), wood);
+      shaft.position.y = 0.26;
+      const point = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.06, 5), binding);
+      point.position.y = 0.65;
+      g.add(shaft, point);
+      for (let i = 0; i < 3; i++) {
+        const f = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.09, 0.025), clothMat);
+        f.position.set(Math.cos(i * 2.09) * 0.012, -0.05, Math.sin(i * 2.09) * 0.012);
+        f.rotation.y = -i * 2.09;
+        g.add(f);
+      }
+      g.traverse((o) => { o.castShadow = true; });
+      break;
+    }
+    case 'yarrow':
+    case 'mint': {
+      const leaf = new THREE.MeshStandardMaterial({ color: type === 'mint' ? 0x4f8a45 : 0x6b8a4a, roughness: 0.9, flatShading: true });
+      const flower = new THREE.MeshStandardMaterial({ color: type === 'mint' ? 0xb79ad0 : 0xece6d2, roughness: 0.9 });
+      for (let i = 0; i < 3; i++) {
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.005, 0.2, 4), leaf);
+        st.position.set((i - 1) * 0.025, 0.1, 0);
+        st.rotation.z = (i - 1) * 0.2;
+        const lf = new THREE.Mesh(new THREE.SphereGeometry(0.03, 5, 3), leaf);
+        lf.scale.set(0.5, 1.4, 0.2);
+        lf.position.set((i - 1) * 0.04, 0.08, 0.01);
+        lf.rotation.z = (i - 1) * 0.6;
+        const fl = new THREE.Mesh(new THREE.SphereGeometry(type === 'mint' ? 0.014 : 0.026, 6, 4), flower);
+        fl.scale.y = type === 'mint' ? 2 : 0.5;
+        fl.position.set((i - 1) * 0.045, 0.2, 0);
+        g.add(st, lf, fl);
+      }
+      break;
+    }
+    case 'chanterelle':
+    case 'redcap': {
+      const capMat = new THREE.MeshStandardMaterial({ color: type === 'redcap' ? 0xb8281e : 0xe0a63a, roughness: 0.7 });
+      const stemMat = new THREE.MeshStandardMaterial({ color: type === 'redcap' ? 0xeee6d6 : 0xe9b85a, roughness: 0.9 });
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.02, 0.07, 6), stemMat);
+      stem.position.y = 0.035;
+      const cap = type === 'redcap'
+        ? new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), capMat)
+        : new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.05, 10, 1, true), capMat);
+      if (type === 'chanterelle') cap.rotation.x = Math.PI;
+      cap.position.y = 0.075;
+      g.add(stem, cap);
+      if (type === 'redcap') {
+        const spot = new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.9 });
+        for (let i = 0; i < 6; i++) {
+          const d = new THREE.Mesh(new THREE.SphereGeometry(0.007, 4, 3), spot);
+          const a = i * 1.05, r = 0.028 + (i % 2) * 0.01;
+          d.position.set(Math.cos(a) * r, 0.075 + Math.sqrt(Math.max(0, 0.0025 - r * r)), Math.sin(a) * r);
+          g.add(d);
+        }
+      }
+      break;
+    }
+    case 'jerky': {
+      const mat = new THREE.MeshStandardMaterial({ color: 0x5e2f1a, roughness: 0.9, flatShading: true });
+      for (let i = 0; i < 3; i++) {
+        const s = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.16, 0.01), mat);
+        s.position.set((i - 1) * 0.04, 0.08, i * 0.005);
+        s.rotation.z = (i - 1) * 0.15;
+        g.add(s);
+      }
+      break;
+    }
+    case 'dried_fish': {
+      const mat = new THREE.MeshStandardMaterial({ color: 0x9c7446, roughness: 0.9, flatShading: true });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.1, 7, 5), mat);
+      body.scale.set(0.25, 0.65, 1.5);
+      body.position.y = 0.04;
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.1, 4), mat);
+      tail.rotation.x = Math.PI / 2;
+      tail.scale.set(0.2, 1, 1);
+      tail.position.set(0, 0.04, -0.18);
+      g.add(body, tail);
+      break;
+    }
+    case 'snare': g.add(buildSnare()); break;
+    case 'drying_rack': g.add(buildRack()); break;
+    case 'chest': g.add(buildChest()); break;
     default:
       break;
   }

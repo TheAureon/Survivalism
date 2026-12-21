@@ -5,6 +5,7 @@ import { Campfire } from './world/campfire.js';
 import { Shelter } from './world/shelter.js';
 import { Site } from './world/sites.js';
 import { Raft } from './world/raft.js';
+import { Snare, DryingRack, Chest } from './world/camp.js';
 import { Animal } from './entities/animals.js';
 import { RECIPES, serializeItem, restoreItem } from './items.js';
 import { mulberry32 } from './noise.js';
@@ -13,7 +14,7 @@ const KEY = 'landfall-save';
 const VERSION = 1;
 // Bumped whenever the island's shape changes: plant indices and heights in
 // older saves no longer match, so those parts are re-fitted on load
-const TERRAIN = 3;
+const TERRAIN = 4;
 const STAT_KEYS = ['health', 'food', 'water', 'rest', 'stamina', 'maxStamina', 'bodyTemp', 'wetness'];
 
 export function readSave() {
@@ -67,6 +68,9 @@ function serialize(g) {
       cooking: f.cooking.map((c) => ({ t: c.t, food: c.food })), boiling: f.boiling ? { ...f.boiling } : null,
     })),
     shelters: g.shelters.map((s) => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw })),
+    snares: g.snares.map((s) => s.serialize()),
+    racks: g.racks.map((r) => r.serialize()),
+    chests: g.chests.map((c) => c.serialize()),
     rafts: g.rafts.map((r) => ({ x: r.x, z: r.z, yaw: r.yaw, riding: r === p.raft })),
     islets: g.islets.serialize(),
     map: g.map.serialize(),
@@ -156,6 +160,26 @@ export function applySave(g, d) {
   g.map.restore(d.map);
   for (const s of g.shelters) g.scene.remove(s.group);
   g.shelters = d.shelters.map((s) => new Shelter(g.scene, g.textures, s.x, ground(s.x, s.y, s.z), s.z, s.yaw));
+  g.closeStorage();
+  for (const o of [...g.snares, ...g.racks, ...g.chests]) o.remove();
+  g.snares = (d.snares || []).map((s) => {
+    const o = new Snare(g.scene, s.x, ground(s.x, s.y, s.z), s.z, s.yaw);
+    o.state = s.state;
+    o.caughtHours = s.caughtHours || 0;
+    o.refresh();
+    return o;
+  });
+  g.racks = (d.racks || []).map((s) => {
+    const o = new DryingRack(g.scene, s.x, ground(s.x, s.y, s.z), s.z, s.yaw);
+    o.hanging = (s.hanging || []).map((h) => ({ ...h }));
+    o.refresh();
+    return o;
+  });
+  g.chests = (d.chests || []).map((s) => {
+    const o = new Chest(g.scene, s.x, ground(s.x, s.y, s.z), s.z, s.yaw);
+    o.restoreItems(s.items);
+    return o;
+  });
   for (const s of g.sites) s.remove();
   g.sites = d.sites.flatMap((s) => {
     const r = RECIPES.find((rc) => rc.build && rc.out === s.kind);

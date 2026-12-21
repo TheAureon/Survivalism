@@ -118,7 +118,7 @@ export class UI {
     // Storage grids
     this.grids = inv.containers;
     $('grids').innerHTML = this.grids.map((c, ci) => {
-      const owner = c === inv.pockets ? 'Pockets' : c === inv.equip.body?.grid ? `${c.name} — pockets` : `${c.name}`;
+      const owner = c === inv.open ? 'Storage chest' : c === inv.pockets ? 'Pockets' : c === inv.equip.body?.grid ? `${c.name} — pockets` : `${c.name}`;
       const slots = c.slots.map((p) => {
         const [sw, sh] = itemSize(p.item, p.rot);
         return `<div class="pos" style="left:${p.x * CELL}px;top:${p.y * CELL}px">${this.tile(p.item, sw, sh, `data-ref="${ref(p.item)}"`, p.rot)}</div>`;
@@ -151,7 +151,7 @@ export class UI {
       const extra = [r.build ? `${fmtTime(st.time)} of work once the materials are there` : fmtTime(st.time)];
       if (st.fail > 0.005) extra.push(`${Math.round(st.fail * 100)}% chance to fail and lose the ${r.cost.stone ? 'stone' : 'materials'}`);
       return `<div class="recipe${st.ok ? '' : ' locked'}" title="${it.desc}${r.note ? ' ' + r.note : ''}"><div class="i">${icon(r.out)}</div>
-        <div class="info"><b>${it.name}</b> <span class="dim">${r.build ? 'built on site' : `${it.size.join('×')} · ${it.weight} kg`}</span>
+        <div class="info"><b>${it.name}${r.qty > 1 ? ` ×${r.qty}` : ''}</b> <span class="dim">${r.build ? 'built on site' : `${it.size.join('×')} · ${it.weight} kg`}</span>
         <div class="cost">${mats}</div>${reqs ? `<div class="reqs">Needs ${reqs}</div>` : ''}
         <div class="dim">${extra.join(' · ')}</div>
         ${busy ? `<div class="cbar"><div style="width:${(cr.t / cr.total) * 100}%"></div></div>` : ''}</div>

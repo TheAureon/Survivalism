@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Shelter } from './shelter.js';
 import { buildRaftMesh } from './raft.js';
+import { buildSnare, buildRack, buildChest } from './camp.js';
 
 // A translucent preview of a structure; every mesh shares one material so
 // it can be tinted (valid / invalid placement) and faded in as it's built.
@@ -20,6 +21,8 @@ export function buildGhost(kind, textures) {
     const holder = new THREE.Group();
     holder.add(group);
     group = holder;
+  } else if (kind === 'snare' || kind === 'drying_rack' || kind === 'chest') {
+    group = { snare: buildSnare, drying_rack: buildRack, chest: buildChest }[kind]();
   } else {
     group = new THREE.Group();
     for (let i = 0; i < 9; i++) {

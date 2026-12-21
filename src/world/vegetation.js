@@ -333,6 +333,63 @@ export class Vegetation {
     this.makeKind('stone', pebble, rockMat, candidates.stone, {
       scale: () => 0.8 + rand() * 0.5, radius: 0, hp: 0, resource: 'stone', amount: 1, sink: 0.02, pickup: true,
     });
+
+    // Herbs and mushrooms to forage (placed last so older saves keep their plant indices)
+    const forage = { yarrow: [], mint: [], chanterelle: [], redcap: [] };
+    tryPlace(2500, (x, z) => {
+      const h = terrain.heightAt(x, z);
+      if (h < 0.8 || h > 60 || terrain.slopeAt(x, z) > 0.25) return;
+      const forest = noise.fbm(x * 0.006, z * 0.006, 3) * 0.5 + 0.5;
+      const r = rand();
+      if (h < 5) { if (r < 0.45) forage.mint.push([x, z]); }
+      else if (forest > 0.56) { if (r < 0.35) forage.chanterelle.push([x, z]); else if (r < 0.55) forage.redcap.push([x, z]); }
+      else if (forest < 0.45 && h < 45 && r < 0.4) forage.yarrow.push([x, z]);
+    });
+    const part = (geo, hex) => paint(solid(geo), (o) => o.set(hex), rand, 0.12);
+    const herbMat = new THREE.MeshStandardMaterial(flat);
+    const yarrowParts = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + rand(), r = 0.05 + rand() * 0.05, h = 0.42 + rand() * 0.18;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      yarrowParts.push(part(new THREE.CylinderGeometry(0.008, 0.01, h, 4).translate(x, h / 2, z), 0x5d7a40));
+      yarrowParts.push(part(new THREE.CylinderGeometry(0.07, 0.05, 0.035, 7).translate(x, h + 0.01, z), 0xeee8d6));
+      yarrowParts.push(part(new THREE.ConeGeometry(0.035, 0.22, 4).scale(1, 1, 0.25).rotateZ(0.5).rotateY(a).translate(x, 0.12, z), 0x6f8f4a));
+    }
+    this.makeKind('yarrow', mergeGeometries(yarrowParts), herbMat, forage.yarrow, {
+      scale: () => 0.9 + rand() * 0.3, radius: 0, hp: 0, resource: 'yarrow', amount: 2, sink: 0, pickup: true,
+    });
+    const mintParts = [];
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + rand(), r = 0.04 + rand() * 0.06, h = 0.3 + rand() * 0.15;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      mintParts.push(part(new THREE.CylinderGeometry(0.008, 0.008, h, 4).translate(x, h / 2, z), 0x4a6e3a));
+      for (let k = 1; k <= 3; k++) {
+        const y = (k / 4) * h;
+        mintParts.push(part(new THREE.SphereGeometry(0.035, 5, 3).scale(1.4, 0.35, 0.8).rotateY(a + k).translate(x, y, z), 0x3f7a3c));
+      }
+      mintParts.push(part(new THREE.ConeGeometry(0.02, 0.07, 5).translate(x, h + 0.03, z), 0xa58ac4));
+    }
+    this.makeKind('mint', mergeGeometries(mintParts), herbMat, forage.mint, {
+      scale: () => 0.9 + rand() * 0.3, radius: 0, hp: 0, resource: 'mint', amount: 2, sink: 0, pickup: true,
+    });
+    const shroom = (cap, stem, round) => {
+      const parts = [];
+      for (let i = 0; i < 3; i++) {
+        const a = i * 2.1 + rand(), r = i ? 0.09 : 0, s = i ? 0.7 + rand() * 0.2 : 1;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        parts.push(part(new THREE.CylinderGeometry(0.025 * s, 0.035 * s, 0.14 * s, 6).translate(x, 0.07 * s, z), stem));
+        parts.push(part((round
+          ? new THREE.SphereGeometry(0.1 * s, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2)
+          : new THREE.ConeGeometry(0.09 * s, 0.08 * s, 8).rotateX(Math.PI)).translate(x, 0.14 * s + (round ? 0 : 0.03 * s), z), cap));
+      }
+      return mergeGeometries(parts);
+    };
+    this.makeKind('chanterelle', shroom(0xe0a63a, 0xe9b85a, false), herbMat, forage.chanterelle, {
+      scale: () => 0.9 + rand() * 0.4, radius: 0, hp: 0, resource: 'chanterelle', amount: 3, sink: 0, pickup: true,
+    });
+    this.makeKind('redcap', shroom(0xb8281e, 0xeee6d6, true), herbMat, forage.redcap, {
+      scale: () => 0.9 + rand() * 0.4, radius: 0, hp: 0, resource: 'redcap', amount: 2, sink: 0, pickup: true,
+    });
     this.buildContacts();
   }
 

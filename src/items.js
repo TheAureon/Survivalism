@@ -29,10 +29,21 @@ export const ITEMS = {
   axe: { name: 'Stone Axe', size: [1, 3], stack: 1, weight: 1.5, tool: true, blade: true, durability: 90, desc: 'Fells trees and cuts poles. A crude blade in a pinch.' },
   pickaxe: { name: 'Stone Pickaxe', size: [2, 3], stack: 1, weight: 2, tool: true, durability: 90, desc: 'Breaks rock into usable stone.' },
   spear: { name: 'Spear', size: [1, 6], stack: 1, weight: 1.5, tool: true, blade: true, durability: 40, desc: 'Long reach, heavy damage. Too long for most packs — carry it in your hands.' },
+  bow: { name: 'Hunting Bow', size: [1, 5], stack: 1, weight: 0.7, tool: true, durability: 160, desc: 'A sapling stave strung with cord. Hold [RMB] to draw, [LMB] to loose an arrow. A full draw flies flat and hits hard.' },
+  arrow: { name: 'Arrow', size: [1, 3], stack: 6, weight: 0.04, desc: 'A straight shaft with a fire-hardened point and fibre fletching. Often survives a shot; go and fetch it.' },
+  yarrow: { name: 'Yarrow', size: [1, 1], stack: 10, weight: 0.02, treats: 'bleeding', herb: true, desc: 'Feathery leaves and white flower heads. Chewed and pressed into a wound, it slows bleeding.' },
+  mint: { name: 'Wild Mint', size: [1, 1], stack: 10, weight: 0.02, treats: 'stomach', herb: true, spoil: 96, spoilsTo: null, desc: 'Square stems and a sharp smell. Chewing it settles an upset stomach and eases sickness.' },
+  chanterelle: { name: 'Chanterelle', size: [1, 1], stack: 8, weight: 0.03, food: 4, spoil: 60, spoilsTo: null, desc: 'A golden, funnel-shaped mushroom that smells faintly of apricots. Safe and good to eat.' },
+  redcap: { name: 'Red Cap', size: [1, 1], stack: 8, weight: 0.03, food: 2, poison: 0.9, spoil: 60, spoilsTo: null, desc: 'A striking red mushroom flecked with white. Bright colours in the forest are often a warning.' },
+  jerky: { name: 'Jerky', size: [1, 1], stack: 4, weight: 0.15, food: 20, spoil: 480, spoilsTo: null, desc: 'Meat cut thin and dried. Light, and keeps for weeks.' },
+  dried_fish: { name: 'Dried Fish', size: [1, 2], stack: 2, weight: 0.12, food: 16, spoil: 360, spoilsTo: null, desc: 'Split and dried on the rack. Keeps for about two weeks.' },
   torch: { name: 'Torch', size: [1, 2], stack: 1, weight: 0.5, tool: true, durability: 240, desc: 'Light and a little warmth. Burns ~4 hours in your hands.' },
   // Structures: built on site, never carried
   campfire: { name: 'Fire Ring', size: [2, 2], stack: 1, weight: 0, structure: true, desc: 'A ring of stones with a laid fire. Light it with a bow drill and tinder, or a burning torch.' },
   raft: { name: 'Raft', size: [3, 3], stack: 1, weight: 0, structure: true, desc: 'Seven logs lashed under cross beams, with a paddle: carries you across open water.' },
+  snare: { name: 'Snare', size: [1, 1], stack: 1, weight: 0, structure: true, desc: 'A cord noose on a bent stick, set on a game trail. Catches rabbits while you are away. Check it now and then.' },
+  drying_rack: { name: 'Drying Rack', size: [3, 3], stack: 1, weight: 0, structure: true, desc: 'A pole frame to hang raw meat and fish on. Dries them into food that keeps for weeks. Faster beside a fire; rain spoils the work.' },
+  chest: { name: 'Storage Chest', size: [3, 3], stack: 1, weight: 0, structure: true, grid: [6, 5], desc: 'A lashed wooden box with a lid. Keeps 6×5 of your things at camp.' },
   shelter: { name: 'Lean-to', size: [3, 3], stack: 1, weight: 0, structure: true, desc: 'A pole frame thatched with boughs: keeps rain off, blocks wind, good sleep.' },
   bow_drill: { name: 'Bow Drill', size: [1, 3], stack: 1, weight: 0.5, tool: true, durability: 12, desc: 'Bow, spindle and hearth board. With dry tinder and effort it makes an ember. Harder in wind and rain.' },
   bedroll: { name: 'Bedroll', size: [3, 2], stack: 1, weight: 2.5, desc: 'Sleep anywhere in relative comfort (must be carried).' },
@@ -66,6 +77,11 @@ export const RECIPES = [
   { out: 'fur_coat', time: 240, cost: { leather: 4, cordage: 3 }, tools: ['blade'] },
   { out: 'straw_hat', time: 60, cost: { fiber: 8, cordage: 1 }, note: 'Woven from long grass and lashed at the band.' },
   { out: 'fur_cap', time: 60, cost: { leather: 1, cordage: 1 }, tools: ['blade'] },
+  { out: 'bow', time: 90, cost: { wood: 2, cordage: 3 }, tools: ['blade'], fail: 0.2, note: 'The stave may crack while it is being bent.' },
+  { out: 'arrow', qty: 3, time: 40, cost: { wood: 1, fiber: 2, flake: 1 }, tools: ['blade'], fire: true, note: 'Makes 3. The points are hardened in the fire.' },
+  { out: 'snare', time: 15, cost: { cordage: 2, wood: 1 }, tools: ['blade'], build: true, note: 'Set it in grass or woods, away from your camp.' },
+  { out: 'drying_rack', time: 60, cost: { wood: 6, cordage: 4 }, tools: ['blade'], build: true, note: 'Built on site. Best beside a fire.' },
+  { out: 'chest', time: 120, cost: { wood: 10, cordage: 4 }, tools: ['axe'], build: true, note: 'Built on site. Planks are split with an axe.' },
   { out: 'raft', time: 240, cost: { wood: 14, cordage: 6 }, tools: ['axe'], build: true, note: "Built on site at the water's edge, facing open water. Logs are cut and notched with an axe." },
   { out: 'shelter', time: 120, cost: { wood: 9, cordage: 4, fiber: 6 }, tools: ['axe'], build: true, note: 'Built on site; poles are cut to length with an axe.' },
 ];
@@ -77,6 +93,7 @@ export const REPAIRS = {
   pickaxe: { cost: { cordage: 1 }, time: 20 },
   spear: { cost: { cordage: 1 }, time: 15 },
   knife: { cost: { cordage: 1 }, time: 15 },
+  bow: { cost: { cordage: 1 }, time: 20 },
 };
 
 // [treeDamage, rockDamage, creatureDamage, reach]
@@ -88,6 +105,7 @@ export const TOOL_STATS = {
   torch: [0, 0, 8, 2.3],
   knife: [0.1, 0, 14, 2.2],
   flake: [0, 0, 9, 2.1],
+  bow: [0, 0, 5, 2.2],
 };
 
 export const QUICK_SLOTS = 8;
@@ -201,6 +219,7 @@ export class Inventory {
     this.now = 0;
     this.onChange = null;
     this.onOverflow = null; // (item) => void: called with items that do not fit
+    this.open = null;       // a storage chest the player has open, shown with their own grids
   }
 
   // Grids in search order: hands-free storage first
@@ -208,6 +227,7 @@ export class Inventory {
     const list = [this.pockets];
     if (this.equip.body?.grid) list.push(this.equip.body.grid);
     if (this.equip.back?.grid) list.push(this.equip.back.grid);
+    if (this.open) list.push(this.open);
     return list;
   }
 
@@ -265,7 +285,7 @@ export class Inventory {
       for (const c of this.containers) {
         for (const p of c.slots) {
           const o = p.item;
-          if (o.id !== item.id || o.qty >= def.stack) continue;
+          if (o.id !== item.id || o.qty >= def.stack || c === this.open) continue;
           const n = Math.min(def.stack - o.qty, item.qty);
           o.qty += n;
           item.qty -= n;
@@ -275,7 +295,7 @@ export class Inventory {
       }
     }
     for (const c of full ? [] : this.containers) {
-      if (c === item.grid) continue;
+      if (c === item.grid || c === this.open) continue; // new things go on you, not into an open chest
       const spot = c.findSpot(item);
       if (spot) { c.place(item, spot.x, spot.y, spot.rot); this.autoQuick(item); this.changed(); return true; }
     }

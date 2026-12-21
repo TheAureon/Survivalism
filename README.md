@@ -98,6 +98,14 @@ The first time you land on one, its name appears and the log counts how many you
 - **The map (M):** a parchment map that fills in as you explore. You see farther from high ground, so climbing a hill reveals a wide area. It marks the wreck, Marlow's camp, the beacon, the cairns, unlooted chests you have seen, and your own fires, shelters and rafts. Explored land is saved with your game.
 - **New feats:** Quick Hands (spear a fish), Snap Shot (kill a rabbit), Island Hopper (set foot on every outer island) and Cartographer (explore 70% of the main island).
 
+## Hunting, trapping and camp
+- **Bow and arrows:** craft a hunting bow (wood and cordage, needs a blade) and arrows in threes (wood, fibre and a flake, by a fire). Hold right mouse to draw, click left to loose. A full draw flies flat and hits hard; arrows sometimes break, otherwise you pick them up where they land.
+- **Snares:** build one at least 12 m from your fires and shelters. Snares only catch while you are away, most often at dawn and dusk. Check them often: a catch left too long spoils.
+- **Wild boar:** they ignore you at a distance but charge if you crowd them or hurt them. A boar bite can sprain your ankle.
+- **Foraging:** yarrow (stops bleeding) in open ground, mint (settles the stomach) near the shore, and mushrooms in the forest. Chanterelles are good food; red caps are poisonous.
+- **Drying rack:** hang raw meat or fish to make jerky and dried fish that keep for weeks. It takes about 12 hours, faster beside a fire; rain sets it back.
+- **Storage chest:** a 6 x 5 grid that stays where you build it. Its contents do not count toward your carried weight.
+
 ## Difficulty and first steps
 
 - **Difficulty** is chosen on the title or pause menu and can be changed at any time:
@@ -224,6 +232,7 @@ src/
     grass.js           GPU grass that wraps around the camera
     campfire.js        fires with fuel, cooking, boiling, particles and light
     shelter.js         lean-to shelter
+    camp.js            snares, drying racks and storage chests
     lore.js            the wreck, Marlow's camp, cairns, journal pages and the summit beacon
     islets.js          the outer islands' names, washed-up chests and first-landing notes
     raft.js            the log raft: model, floating, paddling and running aground

@@ -1,4 +1,5 @@
-// Wildlife: deer and rabbits (flee) and wolves (hunt), with procedural quadruped models.
+// Wildlife: deer and rabbits (flee), wolves (hunt) and wild boar (charge when
+// provoked), with procedural quadruped models.
 import * as THREE from 'three';
 import { HALF, WATER_LEVEL } from '../world/terrain.js';
 import { mulberry32 } from '../noise.js';
@@ -11,6 +12,10 @@ const SPECIES = {
   rabbit: {
     color: 0x8f7a62, belly: 0xe8dfcf, scale: 0.42, bodyLen: 0.45, legLen: 0.32, hp: 8,
     walk: 1.2, run: 8.5, sense: 12, meat: 1, hide: 0, prey: true, hop: true,
+  },
+  boar: {
+    color: 0x3f3229, belly: 0x54443a, scale: 0.9, bodyLen: 0.85, legLen: 0.4, hp: 70,
+    walk: 1.0, run: 7.0, sense: 7, meat: 4, hide: 1, damage: 17, boar: true,
   },
   wolf: {
     color: 0x5f5a55, belly: 0xa8a29a, scale: 0.8, bodyLen: 0.9, legLen: 0.6, hp: 55,
@@ -37,7 +42,7 @@ function buildQuadruped(kind, rand) {
 
   const torso = mesh(new THREE.CapsuleGeometry(0.22, sp.bodyLen, 6, 12), coat);
   torso.rotation.x = Math.PI / 2;
-  torso.scale.set(kind === 'wolf' ? 0.95 : 0.9, 1, 1.1);
+  torso.scale.set(kind === 'wolf' ? 0.95 : kind === 'boar' ? 1.25 : 0.9, 1, kind === 'boar' ? 1.45 : 1.1);
   body.add(torso);
   const under = mesh(new THREE.CapsuleGeometry(0.18, sp.bodyLen * 0.8, 4, 10), belly);
   under.rotation.x = Math.PI / 2;
@@ -48,25 +53,39 @@ function buildQuadruped(kind, rand) {
   neck.position.set(0, 0.1, sp.bodyLen / 2 + 0.1);
   body.add(neck);
   const rabbit = kind === 'rabbit';
-  const neckLen = kind === 'deer' ? 0.5 : rabbit ? 0.08 : 0.25;
-  const neckMesh = mesh(new THREE.CapsuleGeometry(0.09, neckLen, 4, 8), coat);
+  const boar = kind === 'boar';
+  const neckLen = kind === 'deer' ? 0.5 : rabbit ? 0.08 : boar ? 0.1 : 0.25;
+  const neckMesh = mesh(new THREE.CapsuleGeometry(boar ? 0.17 : 0.09, neckLen, 4, 8), coat);
   neckMesh.position.y = neckLen / 2;
   neck.add(neckMesh);
-  neck.rotation.x = kind === 'deer' ? 0.5 : rabbit ? 0.3 : 1.1;
+  neck.rotation.x = kind === 'deer' ? 0.5 : rabbit ? 0.3 : boar ? 1.7 : 1.1;
   const head = new THREE.Group();
   head.position.y = neckLen + 0.05;
   neck.add(head);
-  head.rotation.x = kind === 'deer' ? 1.0 : rabbit ? 1.2 : 0.5;
+  head.rotation.x = kind === 'deer' ? 1.0 : rabbit ? 1.2 : boar ? -0.15 : 0.5;
   const skull = mesh(new THREE.SphereGeometry(0.11, 12, 8), coat);
-  skull.scale.set(1, 0.95, 1.1);
+  skull.scale.set(boar ? 1.25 : 1, boar ? 1.2 : 0.95, boar ? 1.5 : 1.1);
   head.add(skull);
-  const snout = mesh(new THREE.CapsuleGeometry(0.06, rabbit ? 0.05 : 0.18, 4, 8), coat);
+  const snout = mesh(new THREE.CapsuleGeometry(boar ? 0.075 : 0.06, rabbit ? 0.05 : boar ? 0.22 : 0.18, 4, 8), coat);
   snout.rotation.x = Math.PI / 2;
   snout.position.set(0, -0.03, 0.15);
   head.add(snout);
-  const nose = mesh(new THREE.SphereGeometry(0.03, 6, 4), dark);
-  nose.position.set(0, -0.02, 0.27);
+  const nose = mesh(boar ? new THREE.CylinderGeometry(0.06, 0.06, 0.03, 8).rotateX(Math.PI / 2) : new THREE.SphereGeometry(0.03, 6, 4), boar ? new THREE.MeshStandardMaterial({ color: 0x8a5a52, roughness: 0.7 }) : dark);
+  nose.position.set(0, boar ? -0.03 : -0.02, boar ? 0.32 : 0.27);
   head.add(nose);
+  if (boar) {
+    // Tusks curling up from the jaw, and a bristly ridge down the back
+    const ivory = new THREE.MeshStandardMaterial({ color: 0xe8dfc8, roughness: 0.5 });
+    for (const s of [-1, 1]) {
+      const tusk = mesh(new THREE.ConeGeometry(0.014, 0.11, 5), ivory);
+      tusk.position.set(s * 0.06, -0.02, 0.22);
+      tusk.rotation.set(-0.5, 0, -s * 0.35);
+      head.add(tusk);
+    }
+    const ridge = mesh(new THREE.BoxGeometry(0.05, 0.09, sp.bodyLen * 0.9), dark);
+    ridge.position.set(0, 0.27, 0.05);
+    body.add(ridge);
+  }
   for (const s of [-1, 1]) {
     const eye = mesh(new THREE.SphereGeometry(0.018, 6, 4), dark);
     eye.position.set(s * 0.07, 0.03, 0.08);
@@ -101,7 +120,7 @@ function buildQuadruped(kind, rand) {
   const tail = new THREE.Group();
   tail.position.set(0, 0.08, -sp.bodyLen / 2 - 0.15);
   body.add(tail);
-  const tailLen = kind === 'wolf' ? 0.4 : rabbit ? 0.01 : 0.12;
+  const tailLen = kind === 'wolf' ? 0.4 : rabbit ? 0.01 : boar ? 0.16 : 0.12;
   const tailMesh = rabbit
     ? mesh(new THREE.SphereGeometry(0.11, 8, 6), belly)
     : mesh(new THREE.CapsuleGeometry(kind === 'wolf' ? 0.05 : 0.04, tailLen, 4, 6), kind === 'deer' ? belly : coat);
@@ -110,13 +129,13 @@ function buildQuadruped(kind, rand) {
   tail.rotation.x = kind === 'wolf' ? -2.3 : -2.6;
 
   const legs = [];
-  const lx = 0.13, lz = sp.bodyLen / 2 - 0.02;
+  const lx = boar ? 0.17 : 0.13, lz = sp.bodyLen / 2 - 0.02;
   for (const [x, z] of [[lx, lz], [-lx, lz], [lx, -lz], [-lx, -lz]]) {
     const hip = new THREE.Group();
     hip.position.set(x, -0.05, z);
     body.add(hip);
     const upperLen = sp.legLen * 0.5;
-    const upper = mesh(new THREE.CapsuleGeometry(0.055, upperLen, 4, 8), coat);
+    const upper = mesh(new THREE.CapsuleGeometry(boar ? 0.075 : 0.055, upperLen, 4, 8), coat);
     upper.position.y = -upperLen / 2;
     hip.add(upper);
     const knee = new THREE.Group();
@@ -170,7 +189,7 @@ export class Animal {
     const sp = this.sp, s = this.root.scale.x, yaw = this.root.rotation.y;
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
     const by = sp.legLen + 0.12, half = sp.bodyLen / 2;
-    const head = this.kind === 'deer' ? [by + 0.6, half + 0.35] : this.kind === 'rabbit' ? [by + 0.25, half + 0.2] : [by + 0.2, half + 0.38];
+    const head = this.kind === 'deer' ? [by + 0.6, half + 0.35] : this.kind === 'rabbit' ? [by + 0.25, half + 0.2] : this.kind === 'boar' ? [by - 0.02, half + 0.38] : [by + 0.2, half + 0.38];
     const local = [
       ['head', head[0], head[1], 0.17],
       ['body', by, half * 0.75, 0.27], ['body', by, 0, 0.28], ['body', by, -half * 0.75, 0.26],
@@ -196,6 +215,7 @@ export class Wildlife {
     for (let i = 0; i < 34; i++) this.spawn('deer');
     for (let i = 0; i < 10; i++) this.spawn('wolf');
     for (let i = 0; i < 28; i++) this.spawn('rabbit');
+    for (let i = 0; i < 9; i++) this.spawn('boar');
   }
 
   findSpot(nearX, nearZ, minD, maxD) {
@@ -293,7 +313,13 @@ export class Wildlife {
           a.heading = Math.atan2(-dx, -dz) + Math.sin(a.phase * 0.3) * 0.4;
           a.targetSpeed = a.sp.run;
         }
-      } else if (weak && dist < 30) {
+      } else if (a.sp.boar && !a.angry) {
+        // A boar minds its own business unless you come too close or hurt it
+        if (player.alive && (dist < a.sp.sense * sneak || (a.lastHitByPlayer != null && dist < 40))) {
+          a.angry = 25;
+          events.push({ type: 'grunt', a });
+        } else if (a.state === 'chase') { a.state = 'idle'; a.stateTime = 2; a.windup = 0; }
+      } else if (weak && dist < 30 && !a.sp.boar) {
         // A badly hurt wolf gives up and slinks away
         a.state = 'flee';
         a.windup = 0;
@@ -301,7 +327,12 @@ export class Wildlife {
         a.targetSpeed = a.sp.run * 0.8;
         a.stateTime = 4;
       } else {
-        const aggro = (night ? 1.6 : 0.7) * a.sp.sense * sneak;
+        if (a.sp.boar) {
+          // An angry boar charges for a while, then loses interest once you're well away
+          a.angry -= dt * (dist > 20 ? 1 : 0.2);
+          if (a.angry <= 0) { a.angry = 0; a.lastHitByPlayer = null; }
+        }
+        const aggro = a.sp.boar ? (a.angry > 0 ? 45 : 0) : (night ? 1.6 : 0.7) * a.sp.sense * sneak;
         if (player.alive && !nearFire && (dist < aggro || (a.state === 'chase' && dist < aggro * 2))) {
           a.state = 'chase';
           a.heading = Math.atan2(dx, dz);

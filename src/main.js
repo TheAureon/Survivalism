@@ -13,6 +13,7 @@ import { WorldMap } from './world/map.js';
 import { Decor } from './world/decor.js';
 import { Islets } from './world/islets.js';
 import { Site, buildGhost } from './world/sites.js';
+import { Snare, DryingRack, Chest, DRY_HOURS, RACK_SLOTS } from './world/camp.js';
 import { Weather } from './world/weather.js';
 import { Grade } from './world/grade.js';
 import { TitleScene } from './world/titlescene.js';
@@ -57,6 +58,7 @@ const SLEEP_SPEED = 40; // game time runs this many times faster while asleep
 const CRAFT_SPEED = 12; // ...and while you're busy crafting
 const BLADES = ['knife', 'flake', 'axe', 'spear']; // best cutting tool first
 // Throwable items: launch speed (m/s), damage at full speed, sharp point?
+const ARROW = { speed: 52, dmg: 30, sharp: true };
 const THROWN = { spear: { speed: 24, dmg: 34, sharp: true }, stone: { speed: 19, dmg: 9, sharp: false }, flake: { speed: 15, dmg: 5, sharp: true } };
 const BITE = 13;
 const NO_DISMANTLE = new Set(['bandage', 'torch', 'cordage', 'flake', 'leather']);
@@ -162,6 +164,7 @@ class Game {
     this.ui.available = (id) => this.inv.count(id) + this.groundCount(id);
     this.ui.nearby = () => this.ground.near(this.player.pos.x, this.player.pos.z, 2.5);
     this.ui.onCraft = (recipe) => this.startCraft(recipe);
+    this.recipes = RECIPES; // handy for tools and tests
     this.ui.onRepair = (item) => this.startRepair(item);
     this.ui.onDismantle = (item) => this.startDismantle(item);
     this.ui.recipeStatus = (r) => this.recipeStatus(r);
@@ -206,6 +209,11 @@ class Game {
     this.guard = 0;         // 0..1 guard/aim pose blend
     this.projectiles = [];  // thrown items in flight
     this.sites = [];        // structures being built
+    this.snares = [];
+    this.racks = [];
+    this.chests = [];
+    this.openChest = null;  // the storage chest shown in the inventory
+    this.draw = 0;          // 0..1 how far the bow is drawn
     this.placing = null;    // { r, ghost } while choosing where to build
     this.attackApplied = true;
     this.useCooldown = 0;
@@ -537,6 +545,7 @@ class Game {
     for (const f of this.campfires) marks.push({ x: f.x, z: f.z, type: 'fire', lit: f.lit });
     for (const sh of this.shelters) marks.push({ x: sh.x, z: sh.z, type: 'shelter' });
     for (const r of this.rafts) marks.push({ x: r.x, z: r.z, type: 'raft', always: true });
+    for (const c of this.chests) marks.push({ x: c.x, z: c.z, type: 'chest' });
     return marks;
   }
 
@@ -787,6 +796,7 @@ class Game {
   }
 
   die() {
+    this.closeStorage();
     this.running = false;
     this.cancelCraft();
     this.closePanels();
@@ -1180,7 +1190,7 @@ class Game {
     wearTools();
     // Quality of tools depends on skill
     const quality = Math.min(1, 0.55 + 0.35 * this.skill + Math.random() * 0.15);
-    const made = createItem(r.out, 1, this.inv.now);
+    const made = createItem(r.out, r.qty || 1, this.inv.now);
     if (ITEMS[r.out].durability) made.cond = made.maxCond = quality;
     if (!this.inv.store(made)) this.inv.onOverflow(made);
     this.skill += (1 - this.skill) * 0.025;
@@ -1189,8 +1199,9 @@ class Game {
     if (quality > 0.9 && ITEMS[r.out].durability) this.sound.chime([7, 12], { base: 523.25, step: 0.08, gain: 0.06 });
     this.chron.event('craft', r.out);
     const q = ITEMS[r.out].durability ? ` (${quality > 0.9 ? 'fine' : quality > 0.72 ? 'decent' : 'crude'} work)` : '';
-    this.ui.notice(`Crafted ${ITEMS[r.out].name}${q}`);
-    this.ui.log(`Crafted ${ITEMS[r.out].name}${q}`);
+    const n = r.qty > 1 ? ` ×${r.qty}` : '';
+    this.ui.notice(`Crafted ${ITEMS[r.out].name}${n}${q}`);
+    this.ui.log(`Crafted ${ITEMS[r.out].name}${n}${q}`);
   }
 
   finishRepair(item) {
@@ -1271,7 +1282,22 @@ class Game {
       this.inv.changed();
       return;
     }
-    if (it.treats === 'bleeding') {
+    if (it.treats === 'bleeding' && it.herb) {
+      if (s.cond.bleeding <= 0.02) { this.hint('nobleed', 'You have no wounds to treat.'); return; }
+      s.cond.bleeding = Math.max(0, s.cond.bleeding - 0.6);
+      this.ui.log(s.cond.bleeding > 0.02 ? 'You press chewed yarrow into the wound. The bleeding slows.' : 'You press chewed yarrow into the wound. The bleeding stops.');
+    } else if (it.treats === 'stomach') {
+      const c = s.cond;
+      if (c.foodPoisoning <= 0 && c.dysentery <= 0) {
+        if (s.water > 97) { this.hint('nomint', 'Your stomach is fine.'); return; }
+        s.water = Math.min(100, s.water + 2);
+        this.ui.log('Fresh and sharp. Nothing much else.');
+      } else {
+        c.foodPoisoning *= 0.4;
+        c.dysentery *= 0.5;
+        this.ui.log('You chew the mint. Your stomach settles a little.');
+      }
+    } else if (it.treats === 'bleeding') {
       if (s.cond.bleeding <= 0.02) { this.hint('nobleed', 'You have no wounds to dress.'); return; }
       s.cond.bleeding = 0;
       s.health = Math.min(100, s.health + 5);
@@ -1431,6 +1457,51 @@ class Game {
           action2 = () => { site.remove(); this.sites = this.sites.filter((o) => o !== site); };
         }
       }
+    } else if (this.nearest(this.chests, 2.2)) {
+      const c = this.nearest(this.chests, 2.2);
+      prompt = `[E] Open the storage chest (${c.grid.slots.length} ${c.grid.slots.length === 1 ? 'thing' : 'things'} inside)`;
+      action = () => this.openStorage(c);
+    } else if (this.nearest(this.snares, 1.8)) {
+      const sn = this.nearest(this.snares, 1.8);
+      if (sn.state === 'caught') {
+        prompt = `[E] Take the rabbit from the snare${sn.caughtHours > 14 ? ' (it has gone off)' : ''}`;
+        action = () => this.checkSnare(sn);
+      } else if (sn.state === 'sprung') {
+        prompt = '[E] Reset the sprung snare';
+        action = () => { sn.state = 'set'; sn.refresh(); this.sound.chop(); };
+      } else prompt = 'Snare (set)';
+      prompt += '   [F] Take it down';
+      action2 = () => {
+        sn.remove();
+        this.snares = this.snares.filter((o) => o !== sn);
+        this.gain('cordage', 1);
+      };
+    } else if (this.nearest(this.racks, 2.4)) {
+      const rk = this.nearest(this.racks, 2.4);
+      const lines = [];
+      const ready = rk.ready.length;
+      const wet = rk.hanging.length - ready;
+      const raw = inv.count('raw_meat') + inv.count('raw_fish');
+      if (ready) {
+        lines.push(`[E] Take ${ready} dried`);
+        action = () => {
+          for (const f of rk.takeReady()) this.gain(f === 'fish' ? 'dried_fish' : 'jerky', 1);
+        };
+      } else if (raw && rk.hanging.length < RACK_SLOTS) {
+        lines.push('[E] Hang raw meat and fish');
+        action = () => {
+          while (inv.count('raw_meat') && rk.add('meat')) inv.remove('raw_meat');
+          while (inv.count('raw_fish') && rk.add('fish')) inv.remove('raw_fish');
+          this.updateHeld();
+          this.sound.pickup();
+        };
+      }
+      if (wet) {
+        const near = this.campfires.some((f) => f.lit && Math.hypot(f.x - rk.x, f.z - rk.z) < 4.5);
+        lines.push(`Drying ${wet}… ${Math.round(rk.progress * 100)}%${near ? ' (smoking by the fire)' : this.weather.rain > 0.2 ? ' (rain is soaking it)' : ''}`);
+      }
+      if (!lines.length) lines.push(`Drying rack (${rk.hanging.length}/${RACK_SLOTS}) — bring raw meat or fish`);
+      prompt = lines.join('   ');
     } else if (fire && fire.beacon) {
       const n = Math.min(BEACON_WOOD, Math.round(fire.fuel / 0.75));
       const lines = [fire.lit ? `The beacon is burning (${fire.fuel.toFixed(1)}h of fuel)` : `Old beacon: ${n}/${BEACON_WOOD} wood`];
@@ -1514,9 +1585,10 @@ class Game {
       prompt = `[E] Pick up ${def.name}${g.item.qty > 1 ? ` ×${g.item.qty}` : ''} (${def.size.join('×')})`;
       action = () => { const err = this.takeGround(g); if (err) this.hint('full', err, 1); };
     } else if (target && target.pickup) {
-      prompt = `[E] Pick up ${target.kind === 'stick' ? 'stick' : 'stone'}`;
+      const names = { stick: 'stick', stone: 'stone', yarrow: 'yarrow', mint: 'wild mint', chanterelle: 'mushrooms', redcap: 'red mushrooms' };
+      prompt = `[E] ${target.kind === 'stick' || target.kind === 'stone' ? 'Pick up' : 'Gather'} ${names[target.kind] || target.kind}`;
       action = () => {
-        this.veg.remove(target, 400);
+        this.veg.remove(target, target.kind === 'stick' || target.kind === 'stone' ? 400 : 1500);
         this.gain(target.resource, target.amount);
       };
     } else if (target && target.kind === 'bush' && target.berries?.ready) {
@@ -1557,11 +1629,56 @@ class Game {
       else if (it.capacity) prompt = inv.hands.water ? `[LMB] Drink (${inv.hands.boiled ? 'boiled' : 'untreated'})` : 'Waterskin is empty';
       else if (it.treats) prompt = `[LMB] Apply ${it.name}`;
       else if (id === 'bedroll') prompt = '[LMB] Sleep';
+      else if (id === 'bow') prompt = this.aiming ? `[LMB] Loose (${Math.round(this.draw * 100)}% draw)` : `[RMB] Draw   ${inv.count('arrow')} arrows`;
     }
     this.ui.setPrompt(prompt);
     if (this.useCooldown > 0) return;
     if (action && this.input.hit('KeyE')) { this.useCooldown = 0.3; action(); }
     else if (action2 && this.input.hit('KeyF')) { this.useCooldown = 0.3; action2(); }
+  }
+
+  nearest(list, r) {
+    const p = this.player.pos;
+    let best = null, bd = r;
+    for (const o of list) {
+      const d = Math.hypot(o.x - p.x, o.z - p.z);
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+  }
+
+  openStorage(c) {
+    this.openChest = c;
+    c.isOpen = true;
+    this.inv.open = c.grid;
+    this.sound.chop();
+    if (!this.ui.inventoryOpen) {
+      this.ui.toggleInventory(true);
+      this.input.enabled = false;
+      this.input.unlock();
+    } else this.ui.renderInventory();
+  }
+
+  closeStorage() {
+    const c = this.openChest;
+    if (!c) return;
+    c.isOpen = false;
+    this.openChest = null;
+    this.inv.open = null;
+    if (this.ui.inventoryOpen) this.ui.renderInventory();
+  }
+
+  checkSnare(sn) {
+    const rotten = sn.caughtHours > 14;
+    sn.state = Math.random() < 0.15 ? 'sprung' : 'set';
+    sn.refresh();
+    if (rotten) this.ui.log('The rabbit has been hanging too long and has gone off. You bury it.');
+    else {
+      this.gain('raw_meat', 1);
+      this.chron.feat?.('trapper');
+      this.chron.event?.('kill', 'snared', 1);
+    }
+    if (sn.state === 'sprung') this.ui.log('The noose snapped as you freed it. [E] Reset the snare.');
   }
 
   takeMeat(fire) {
@@ -1593,8 +1710,15 @@ class Game {
 
     // Right mouse: guard (block / brace a spear) or ready a throw
     const right = inp.mouse.right && inp.enabled && !busy && this.attackTimer === 0;
-    this.aiming = right && !!THROWN[id];
-    this.blocking = right && (id === 'spear' || !THROWN[id]) && st.stamina > 2 && (!it || it.tool);
+    const arrows = id === 'bow' ? this.inv.count('arrow') : 0;
+    if (right && id === 'bow' && !arrows) this.hint('arrows', 'You have no arrows. Craft some (3 at a time) by a fire.', 2);
+    this.aiming = right && (!!THROWN[id] || arrows > 0);
+    this.blocking = right && id !== 'bow' && (id === 'spear' || !THROWN[id]) && st.stamina > 2 && (!it || it.tool);
+    // Drawing a bow takes a moment and holding it drawn is tiring
+    if (this.aiming && id === 'bow') {
+      this.draw = Math.min(1, this.draw + dt / 0.9);
+      if (this.draw >= 1) st.stamina = Math.max(0, st.stamina - 2.5 * dt);
+    } else this.draw = 0;
     if (this.blocking) st.stamina = Math.max(0, st.stamina - 2 * dt);
     this.player.blocking = this.blocking;
     this.player.aiming = this.aiming;
@@ -1602,6 +1726,12 @@ class Game {
     for (const r of [this.player.character, this.player.viewModel]) { r.guard = this.guard; r.aimPose = this.aiming; }
 
     const pressed = inp.mouse.leftPressed;
+    if (id === 'bow' && this.aiming) {
+      if (pressed && this.attackCooldown <= 0) this.shootArrow(item);
+      this.animateAttack(dt);
+      this.ui.setCharge(this.draw);
+      return;
+    }
     if (pressed && this.aiming && this.attackCooldown <= 0) { this.throwItem(item); return this.animateAttack(dt); }
     if (busy) { this.charge = null; return this.animateAttack(dt); }
     if (it && (it.food || it.capacity || it.treats || id === 'bedroll')) {
@@ -1766,6 +1896,28 @@ class Game {
     this.sound.throwWhoosh();
   }
 
+  shootArrow(bow) {
+    const arrow = [...this.inv.all()].find((it) => it.id === 'arrow');
+    if (!arrow) return;
+    if (this.draw < 0.25) return this.hint('draw', 'Draw the bow further before you let go.', 2);
+    let shot = arrow;
+    if (arrow.qty > 1) { arrow.qty -= 1; shot = createItem('arrow', 1, this.inv.now); this.inv.changed(); }
+    else this.inv.destroy(arrow);
+    const d = this.draw;
+    const spec = { speed: ARROW.speed * (0.35 + 0.65 * d), dmg: ARROW.dmg * (0.3 + 0.7 * d), sharp: true };
+    const dir = this.player.lookDir();
+    const pos = this.rayOrigin().addScaledVector(dir, 0.5);
+    const mesh = createItemMesh('arrow');
+    this.scene.add(mesh);
+    this.projectiles.push({ item: shot, spec, pos, vel: dir.clone().multiplyScalar(spec.speed), mesh, life: 8, arrow: true, from: pos.clone() });
+    this.wearItem(bow, 1);
+    this.draw = 0;
+    this.attackCooldown = 0.5;
+    this.stats.stamina = Math.max(0, this.stats.stamina - 2 - d * 3);
+    this.sound.throwWhoosh();
+    this.juice.kick(-0.6 * d);
+  }
+
   updateProjectiles(dt) {
     const dir = new THREE.Vector3();
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
@@ -1779,8 +1931,11 @@ class Game {
       const hit = this.wildlife.rayHit(pr.pos, dir, step);
       if (hit) {
         const dmg = pr.spec.dmg * Math.min(1, pr.vel.length() / pr.spec.speed);
+        if (pr.arrow && hit.a.alive && Math.hypot(hit.a.pos.x - pr.from.x, hit.a.pos.z - pr.from.z) > 30) pr.long = true;
         this.strike(hit.a, hit.zone, dmg, pr.spec.sharp, true);
+        if (pr.long && !hit.a.alive) { this.chron.feat?.('longshot'); this.ui.log('A long shot, cleanly made.'); }
         if (ITEMS[pr.item.id].durability) this.wearItem(pr.item, 2, true);
+        if (pr.arrow && Math.random() < 0.25) pr.broken = true;
         stop = pr.pos.clone().addScaledVector(dir, hit.t);
       } else {
         const next = pr.pos.clone().addScaledVector(dir, step);
@@ -1801,7 +1956,7 @@ class Game {
             this.juice.burst(new THREE.Vector3(next.x, WATER_LEVEL, next.z), 'water', 8, { speed: 1.4, up: 2, size: 0.05, life: 0.5, gravity: 9 });
           }
         }
-        if (!stop && next.y <= this.terrain.heightAt(next.x, next.z) + 0.02) stop = next;
+        if (!stop && next.y <= this.terrain.heightAt(next.x, next.z) + 0.02) { stop = next; if (pr.arrow && Math.random() < 0.08) pr.broken = true; }
         else if (this.veg.query(next.x, next.z, 0.15, []).some((o) => o.radius > 0 && next.y < o.y + (o.kind === 'rock' ? o.scale : 6))) {
           stop = pr.pos;
           if (ITEMS[pr.item.id].durability) this.wearItem(pr.item, 1, true);
@@ -1812,7 +1967,8 @@ class Game {
         const at = stop || pr.pos;
         this.scene.remove(pr.mesh);
         this.projectiles.splice(i, 1);
-        if (pr.item.cond == null || pr.item.cond > 0) this.ground.drop(pr.item, at.x, at.z, 0.2);
+        if (pr.broken) this.hint('arrowbroke', 'An arrow snapped.', 1);
+        else if (pr.item.cond == null || pr.item.cond > 0) this.ground.drop(pr.item, at.x, at.z, 0.2);
         continue;
       }
       pr.mesh.position.copy(pr.pos);
@@ -1829,6 +1985,8 @@ class Game {
     const facing = (tx * look.x + tz * look.z) / (tl * ll) > 0.55;
     const st = this.stats;
     const held = this.inv.hands;
+    const boar = a.kind === 'boar';
+    const bite = BITE * (boar ? 1.3 : 1);
     if (this.blocking && facing) {
       if (held?.id === 'spear') {
         this.wearItem(held, 2);
@@ -1836,7 +1994,7 @@ class Game {
         this.strike(a, 'body', 40, true);
         this.chron.event('impale');
         this.juice.shake(0.4);
-        this.ui.log(`The wolf ran onto your braced spear!`);
+        this.ui.log(`The ${a.kind} ran onto your braced spear!`);
         return;
       }
       const absorb = held ? 0.25 : 0.55;
@@ -1848,12 +2006,17 @@ class Game {
       if (held) this.wearItem(held, 1);
       if (st.stamina > 0) {
         a.stagger = 0.6;
-        return this.takeBite(BITE * absorb, false, 'You block the bite.');
+        return this.takeBite(bite * absorb, false, boar ? 'You turn the tusks aside.' : 'You block the bite.');
       }
       st.stamina = 0;
-      return this.takeBite(BITE * 0.8, true, 'The wolf breaks through your guard!');
+      return this.takeBite(bite * 0.8, true, `The ${a.kind} breaks through your guard!`);
     }
-    this.takeBite(BITE * (facing ? 1 : 1.35), true, facing ? null : 'Bitten from behind!');
+    if (boar && Math.random() < 0.3) {
+      // A boar's charge can knock you off your feet and twist an ankle
+      st.sprain(6 + Math.random() * 6);
+      this.ui.log('The boar knocks your legs out from under you. Your ankle twists.');
+    }
+    this.takeBite(bite * (facing ? 1 : 1.35), true, facing ? (boar ? 'The boar gores you!' : null) : boar ? 'Gored from behind!' : 'Bitten from behind!');
   }
 
   // A spear thrust into the shallows: a still fish is easy, a darting one
@@ -1915,7 +2078,7 @@ class Game {
     const blade = this.findTool('blade');
     if (!blade) return this.hint('skin', 'You need a blade to butcher it. Knap a sharp flake from a stone.');
     const base = { knife: 30, flake: 45 }[blade.id] ?? 70;
-    this.startJob({ kind: 'butcher', a, blade, total: base * (a.kind === 'wolf' ? 0.8 : a.kind === 'rabbit' ? 0.25 : 1) * this.workFactor(), label: `Butchering the ${a.kind}` });
+    this.startJob({ kind: 'butcher', a, blade, total: base * (a.kind === 'wolf' ? 0.8 : a.kind === 'rabbit' ? 0.25 : a.kind === 'boar' ? 1.1 : 1) * this.workFactor(), label: `Butchering the ${a.kind}` });
   }
 
   finishButcher(c) {
@@ -1959,7 +2122,7 @@ class Game {
   placementAt(kind) {
     const dir = this.player.lookDir();
     const len = Math.hypot(dir.x, dir.z) || 1;
-    const dist = kind === 'shelter' ? 3 : kind === 'raft' ? 3.6 : 2.2;
+    const dist = kind === 'shelter' ? 3 : kind === 'raft' ? 3.6 : kind === 'drying_rack' ? 2.6 : kind === 'snare' ? 1.6 : 2.2;
     const x = this.player.pos.x + (dir.x / len) * dist;
     const z = this.player.pos.z + (dir.z / len) * dist;
     const y = this.terrain.heightAt(x, z);
@@ -1975,7 +2138,8 @@ class Game {
     }
     if (y < WATER_LEVEL + 0.3 || this.terrain.slopeAt(x, z) > (kind === 'shelter' ? 0.2 : 0.35)) err = 'Find flatter, dry ground.';
     else if (this.veg.query(x, z, kind === 'shelter' ? 1.8 : 1).some((o) => o.radius > 0)) err = 'Too close to something.';
-    else if ([...this.sites, ...this.campfires, ...this.shelters].some((o) => Math.hypot(o.x - x, o.z - z) < (kind === 'shelter' ? 2.6 : 1.6))) err = 'Too close to another structure.';
+    else if ([...this.sites, ...this.campfires, ...this.shelters, ...this.snares, ...this.racks, ...this.chests].some((o) => Math.hypot(o.x - x, o.z - z) < (kind === 'shelter' ? 2.6 : kind === 'snare' ? 1 : 1.6))) err = 'Too close to another structure.';
+    else if (kind === 'snare' && [...this.campfires, ...this.shelters].some((o) => Math.hypot(o.x - x, o.z - z) < 12)) err = 'Rabbits keep clear of a camp: set it further out.';
     return { x, y, z, yaw, err };
   }
 
@@ -2048,6 +2212,15 @@ class Game {
       this.rafts.push(new Raft(this.scene, this.textures, this.terrain, s.x, s.z, s.yaw));
       this.made.add('raft');
       this.ui.log('The raft is lashed and ready. [E] Board it, [W]/[S] paddle, [A]/[D] steer.');
+    } else if (s.kind === 'snare') {
+      this.snares.push(new Snare(this.scene, s.x, s.y, s.z, s.yaw));
+      this.ui.log('Snare set. Leave it alone for a while; rabbits come at dawn and dusk.');
+    } else if (s.kind === 'drying_rack') {
+      this.racks.push(new DryingRack(this.scene, s.x, s.y, s.z, s.yaw));
+      this.ui.log('Drying rack built. [E] Hang raw meat or fish on it. A fire beside it speeds the drying.');
+    } else if (s.kind === 'chest') {
+      this.chests.push(new Chest(this.scene, s.x, s.y, s.z, s.yaw));
+      this.ui.log('Storage chest built. [E] Open it to store things at camp.');
     } else {
       this.shelters.push(new Shelter(this.scene, this.textures, s.x, s.y, s.z, s.yaw));
       this.ui.log('Lean-to built. Sleep and shelter from rain under it.');
@@ -2176,7 +2349,13 @@ class Game {
     for (const e of this.wildlife.update(dt, gh, this.player, this.env, litFires)) {
       const d = Math.hypot(e.a.pos.x - p.x, e.a.pos.z - p.z);
       if (e.type === 'bite') this.resolveBite(e.a);
-      else if (e.type === 'growl') { this.sound.growl(); if (d < 6) this.hint('growl', 'The wolf crouches to lunge. Block [RMB] or get out of the way!', 6); }
+      else if (e.type === 'growl') {
+        this.sound.growl();
+        if (d < 6) this.hint(e.a.kind === 'boar' ? 'boarcharge' : 'growl', e.a.kind === 'boar' ? 'The boar lowers its head to charge. Block [RMB], brace a spear, or sidestep!' : 'The wolf crouches to lunge. Block [RMB] or get out of the way!', 6);
+      } else if (e.type === 'grunt') {
+        this.sound.growl();
+        if (d < 30) this.hint('boar', 'A wild boar! It will charge if you crowd it. Back away, or stand ready.', 4);
+      }
       else if (e.type === 'died' && e.a.lastHitByPlayer != null && d < 80) this.ui.log(`The wounded ${e.a.kind} has collapsed somewhere nearby.`);
     }
     this.updateProjectiles(dt);
@@ -2230,7 +2409,37 @@ class Game {
       const sheltered = this.shelters.some((s) => s.near(f.x, f.z, 3.5));
       f.update(dt, gh, this.env.elapsed, this.weather.rain, sheltered);
     }
+    this.updateCamp(dt, gh);
     this.env.update(dt, p, gameDt);
+  }
+
+  updateCamp(dt, gh) {
+    const p = this.player.pos;
+    const hour = this.env.time * 24;
+    const dawnDusk = (hour > 5 && hour < 8.5) || (hour > 17 && hour < 20.5);
+    for (const sn of this.snares) {
+      if (sn.update(gh, Math.hypot(sn.x - p.x, sn.z - p.z), dawnDusk)) this.chron.event?.('snare');
+    }
+    const raining = this.weather.rain > 0.2;
+    for (const rk of this.racks) {
+      const nearFire = this.campfires.some((f) => f.lit && Math.hypot(f.x - rk.x, f.z - rk.z) < 4.5);
+      const sheltered = this.shelters.some((s) => s.near(rk.x, rk.z, 3));
+      const before = rk.ready.length;
+      const rotted = rk.update(gh, { raining: raining && !sheltered, nearFire });
+      if (rotted.length && Math.hypot(rk.x - p.x, rk.z - p.z) < 60) this.ui.log(`Meat on the drying rack rotted before it could dry (${rotted.length}).`);
+      if (rk.ready.length > before) rk.refresh();
+    }
+    for (const c of this.chests) {
+      c.animate(dt);
+      // Chest contents keep spoiling while they sit in it
+      if (c !== this.openChest) {
+        for (const pl of [...c.grid.slots]) {
+          const r = spoil(pl.item, this.env.totalHours);
+          if (r === 'rotted') c.grid.remove(pl.item);
+        }
+      }
+    }
+    if (this.openChest && (!this.ui.inventoryOpen || Math.hypot(this.openChest.x - p.x, this.openChest.z - p.z) > 3.5)) this.closeStorage();
   }
 
   updateChronicle(dt) {
