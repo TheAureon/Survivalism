@@ -73,6 +73,7 @@ function serialize(g) {
     chests: g.chests.map((c) => c.serialize()),
     rafts: g.rafts.map((r) => ({ x: r.x, z: r.z, yaw: r.yaw, riding: r === p.raft })),
     islets: g.islets.serialize(),
+    flotsam: g.flotsam?.serialize(),
     map: g.map.serialize(),
     sites: g.sites.map((s) => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, yaw: s.yaw, have: { ...s.have } })),
     veg: g.veg.serialize(),
@@ -156,6 +157,7 @@ export function applySave(g, d) {
   const riding = (d.rafts || []).findIndex((s) => s.riding);
   if (riding >= 0) p.raft = g.rafts[riding];
   g.islets.restore(d.islets);
+  g.flotsam?.restore(d.flotsam);
   g.map.restore(d.map);
   for (const s of g.shelters) g.scene.remove(s.group);
   g.shelters = d.shelters.map((s) => new Shelter(g.scene, g.textures, s.x, ground(s.x, s.y, s.z), s.z, s.yaw));

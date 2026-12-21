@@ -145,6 +145,10 @@ export class WorldMap {
         ctx.strokeRect(-6, -3, 12, 6);
       } else if (m.type === 'chest') {
         ctx.fillStyle = '#8a5a2b'; ctx.fillRect(-5, -4, 10, 8); ctx.strokeRect(-5, -4, 10, 8);
+      } else if (m.type === 'drift') {
+        const c = '#' + (m.color ?? 0xd9c48c).toString(16).padStart(6, '0');
+        ctx.fillStyle = c; ctx.strokeStyle = '#3b2f22';
+        ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(5, 0); ctx.lineTo(0, 6); ctx.lineTo(-5, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
       } else if (m.type === 'cairn') {
         ctx.beginPath(); ctx.arc(0, 2, 3, 0, 7); ctx.arc(0, -3, 2, 0, 7); ctx.fill();
       } else if (m.type === 'beacon') {
