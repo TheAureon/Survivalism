@@ -98,6 +98,16 @@ The first time you land on one, its name appears and the log counts how many you
 - **The map (M):** a parchment map that fills in as you explore. You see farther from high ground, so climbing a hill reveals a wide area. It marks the wreck, Marlow's camp, the beacon, the cairns, unlooted chests you have seen, and your own fires, shelters and rafts. Explored land is saved with your game.
 - **New feats:** Quick Hands (spear a fish), Snap Shot (kill a rabbit), Island Hopper (set foot on every outer island) and Cartographer (explore 70% of the main island).
 
+## Weather
+- **Seven kinds of weather:** clear, cloudy, windy, fog, overcast, rain and thunderstorms. Mist forms most often around dawn.
+- **Reading the sky:** an hour or two before a change, a message tells you what is coming ("Clouds are thickening from the west").
+- **Wind:** it comes in gusts and lulls. Trees and grass bend with it, it blows rain and snow sideways, and it pushes thrown spears and arrows off line.
+- **Wet ground:** rain soaks the ground, which goes dark with a dull sheen and dries over several hours in sun and wind.
+- **Snow:** rain turns to sleet near freezing and snow below it. Snow falls on the peaks in storms, creeps down the mountain on cold stormy nights and melts back in the warmth. It soaks you more slowly than rain.
+- **Fog:** thick fog cuts visibility to tens of metres and hides you from animals, so you can get closer before they notice you.
+- **Thunderstorms:** lightning lights up the landscape and can split trees. Thunder arrives later the farther away the strike was (about 3 seconds per kilometre). On bare high ground the lightning seeks you out, and a direct hit can kill you.
+- **Rainbows:** one can appear opposite a low sun when the rain stops.
+
 ## Hunting, trapping and camp
 - **Bow and arrows:** craft a hunting bow (wood and cordage, needs a blade) and arrows in threes (wood, fibre and a flake, by a fire). Hold right mouse to draw, click left to loose. A full draw flies flat and hits hard; arrows sometimes break, otherwise you pick them up where they land.
 - **Snares:** build one at least 12 m from your fires and shelters. Snares only catch while you are away, most often at dawn and dusk. Check them often: a catch left too long spoils.

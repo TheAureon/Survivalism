@@ -303,7 +303,7 @@ export class Wildlife {
       }
 
       const nearFire = campfires.some((f) => Math.hypot(f.x - a.pos.x, f.z - a.pos.z) < 12);
-      const sneak = player.speed < 2.5 ? 0.6 : player.sprinting ? 1.4 : 1;
+      const sneak = (player.speed < 2.5 ? 0.6 : player.sprinting ? 1.4 : 1) * (this.visibility ?? 1);
       const weak = a.hp < a.sp.hp * 0.35;
 
       if (a.sp.prey) {

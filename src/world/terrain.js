@@ -1,6 +1,7 @@
 // Island terrain: height field, mesh and splat-blended material.
 import * as THREE from 'three';
 import { SimplexNoise, mulberry32, smoothstep, clamp } from '../noise.js';
+import { WX } from './weather.js';
 
 export const WORLD_SIZE = 1600;
 export const HALF = WORLD_SIZE / 2;
@@ -250,6 +251,7 @@ export class Terrain {
     const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, {
+        uWet: WX.wet, uSnowLine: WX.snowLine,
         tGrass: { value: tex.grass }, tDirt: { value: tex.dirt }, tRock: { value: tex.rock },
         tSand: { value: tex.sand }, tSnow: { value: tex.snow }, tMacro: { value: tex.macro },
         tShade: { value: this.shadeTex },
@@ -264,6 +266,8 @@ export class Terrain {
         .replace('#include <common>', `#include <common>
           varying vec3 vWPos; varying vec3 vWNorm; varying float vCav;
           uniform sampler2D tGrass, tDirt, tRock, tSand, tSnow, tMacro, tShade;
+          uniform float uWet, uSnowLine;
+          float vWetK = 0.0;
           ${GROUND_GLSL}
           vec3 tri(sampler2D t, vec2 uv) {
             // two scales mixed to hide tiling
@@ -324,7 +328,7 @@ export class Terrain {
           col = mix(col, cRock, clamp(rockW, 0.0, 1.0));
           float sandW = 1.0 - smoothstep(0.9, 1.4, h);
           col = mix(col, cSand, sandW);
-          float snowW = smoothstep(140.0, 165.0, h + (macro2.g - 0.5) * 20.0) * (1.0 - smoothstep(0.55, 0.78, slope + (macro2.r - 0.5) * 0.2));
+          float snowW = smoothstep(uSnowLine, uSnowLine + 25.0, h + (macro2.g - 0.5) * 20.0) * (1.0 - smoothstep(0.55, 0.78, slope + (macro2.r - 0.5) * 0.2));
           col = mix(col, cSnow, snowW);
           // Earthy, uneven surface: texture detail at three scales so the
           // ground never reads as a smooth painted shell
@@ -365,6 +369,10 @@ export class Terrain {
           col *= mix(1.0, 0.6, 1.0 - smoothstep(-0.2, 0.6, vWPos.y));
           // Light fades with depth, so the deep sea floor is dark
           col *= mix(1.0, 0.1, smoothstep(-1.5, -16.0, vWPos.y));
+          // Rain-soaked ground goes darker (sand and snow less so)
+          float wetK = uWet * (1.0 - snowW) * (1.0 - sandW * 0.45) * smoothstep(-0.2, 0.6, vWPos.y);
+          col *= 1.0 - wetK * 0.3;
+          vWetK = wetK;
           diffuseColor.rgb *= col;
         `)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -389,7 +397,9 @@ export class Terrain {
           }`)
         .replace('#include <roughnessmap_fragment>', `
           float roughnessFactor = roughness;
-          roughnessFactor = mix(0.55, roughnessFactor, smoothstep(-0.3, 0.8, vWPos.y));`);
+          roughnessFactor = mix(0.55, roughnessFactor, smoothstep(-0.3, 0.8, vWPos.y));
+          // and gains a dull sheen when wet
+          roughnessFactor = mix(roughnessFactor, 0.5, vWetK * 0.7);`);
     };
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;

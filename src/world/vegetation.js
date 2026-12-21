@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, SimplexNoise, smoothstep } from '../noise.js';
 import { HALF, WORLD_SIZE } from './terrain.js';
+import { WX } from './weather.js';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -198,17 +199,18 @@ function addWind(material, strength, timeUniform) {
   material.customProgramCacheKey = () => 'wind' + strength;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = timeUniform;
+    shader.uniforms.uWind = WX.wind;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uWind;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
           float ph = ip.x * 0.07 + ip.z * 0.05;
           float h = max(transformed.y - 2.0, 0.0);
-          float w = sin(uTime * 1.3 + ph) * 0.6 + sin(uTime * 2.7 + ph * 1.7) * 0.25;
+          float w = (sin(uTime * 1.3 + ph) * 0.6 + sin(uTime * 2.7 + ph * 1.7) * 0.25) * uWind + (uWind - 1.0) * 0.35;
           transformed.x += w * h * h * ${strength.toFixed(4)};
-          transformed.z += cos(uTime * 1.1 + ph) * h * h * ${(strength * 0.6).toFixed(4)};
-          transformed += sin(uTime * 7.0 + position.x * 3.0 + position.y * 2.0 + ph) * 0.025 * min(h + 0.5, 1.0);
+          transformed.z += cos(uTime * 1.1 + ph) * uWind * h * h * ${(strength * 0.6).toFixed(4)};
+          transformed += sin(uTime * (7.0 + uWind * 2.0) + position.x * 3.0 + position.y * 2.0 + ph) * 0.025 * uWind * min(h + 0.5, 1.0);
         }`);
   };
 }

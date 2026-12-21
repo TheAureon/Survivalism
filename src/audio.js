@@ -204,13 +204,20 @@ export class Sound {
   block() { this.tone({ f0: 300, f1: 160, dur: 0.1, gain: 0.25, type: 'square' }); this.burst({ freq: 900, q: 1.5, dur: 0.08, gain: 0.25 }); }
   throwWhoosh() { this.burst({ freq: 900, q: 0.4, dur: 0.3, gain: 0.12, attack: 0.08 }); }
   vomit() { this.burst({ freq: 300, q: 0.7, dur: 0.6, gain: 0.3, attack: 0.05 }); this.tone({ f0: 160, f1: 90, dur: 0.5, gain: 0.15, type: 'sawtooth' }); }
-  thunder() { this.burst({ freq: 80, q: 0.4, type: 'lowpass', dur: 3.5, gain: 0.7, attack: 0.05 }); }
+  // Near thunder cracks sharply; far thunder is a long, low rumble
+  thunder(dist = 600) {
+    if (!this.ctx) return;
+    const near = Math.max(0, 1 - dist / 700);
+    const gain = 0.25 + near * 0.6;
+    if (near > 0.5) this.burst({ freq: 1800, q: 0.3, dur: 0.25, gain: 0.6 * near, attack: 0.003 });
+    this.burst({ freq: 60 + near * 90, q: 0.4, type: 'lowpass', dur: 2.5 + (1 - near) * 3, gain, attack: 0.02 + (1 - near) * 0.4 });
+    setTimeout(() => this.burst({ freq: 50, q: 0.5, type: 'lowpass', dur: 2.5, gain: gain * 0.6, attack: 0.3 }), 500 + Math.random() * 800);
+  }
 
   update(dt, { daylight, fireDist, underwater, wind = 1, rain = 0, sheltered = false }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.rainGain.gain.setTargetAtTime(underwater ? 0 : rain * (sheltered ? 0.12 : 0.22), t, 0.5);
-    if (rain > 0.8 && Math.random() < dt * 0.03) this.thunder();
     const gust = (0.03 + (Math.sin(t * 0.3) * 0.5 + 0.5) * 0.04) * (0.5 + wind * 0.15);
     this.windGain.gain.setTargetAtTime(underwater ? 0.01 : gust, t, 0.5);
     this.windFilter.frequency.setTargetAtTime(underwater ? 150 : 300 + Math.sin(t * 0.21) * 150, t, 0.5);

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../noise.js';
 import { WORLD_SIZE, TERRAIN_N, GROUND_GLSL } from './terrain.js';
+import { WX } from './weather.js';
 
 const vertexShader = /* glsl */`
   attribute vec3 offset;
@@ -13,6 +14,8 @@ const vertexShader = /* glsl */`
   uniform float uWorld;
   uniform float uTexN;
   uniform float uTime;
+  uniform float uWind;
+  uniform float uSnowLine;
   varying float vY;
   varying float vVar;
   varying vec3 vWorld;
@@ -28,6 +31,8 @@ const vertexShader = /* glsl */`
     float fade = 1.0 - smoothstep(uHalf * 0.55, uHalf * 0.95, dist);
     float keep = step(rnd.z, hd.g);           // density mask
     float s = fade * keep * (0.45 + rnd.y * 0.55);
+    // Lying snow buries the grass
+    s *= 1.0 - smoothstep(uSnowLine - 5.0, uSnowLine + 20.0, hd.r) * 0.75;
 
     vec3 pos = position;
     pos.y *= s;
@@ -39,7 +44,7 @@ const vertexShader = /* glsl */`
     // Wind gusts travelling across the field
     float gust = sin(uTime * 1.6 + p.x * 0.11 + p.y * 0.07) * 0.5 + 0.5;
     gust = gust * gust * 0.6 + sin(uTime * 4.0 + rnd.x * 30.0) * 0.06;
-    float bend = (gust + rnd.w * 0.25) * position.y * position.y;
+    float bend = (gust * uWind + rnd.w * 0.25) * position.y * position.y;
     pos.x += bend * 0.24 * s;
     pos.z += bend * 0.11 * s;
     pos.y -= bend * 0.08 * s;
@@ -62,6 +67,8 @@ const fragmentShader = /* glsl */`
   uniform vec3 uCam;
   uniform sampler2D tMacro;
   uniform sampler2D tShade;
+  uniform float uWet;
+  uniform float uSnowLine;
   varying float vY;
   varying float vVar;
   varying vec3 vWorld;
@@ -76,6 +83,8 @@ const fragmentShader = /* glsl */`
     // not as separate spikes
     vec3 base = mix(ground * 0.95, ground * vec3(1.07, 1.07, 1.04), vY);
     base = mix(base, ground * vec3(1.1, 1.07, 0.96), vVar * vY * 0.2);
+    base *= 1.0 - uWet * 0.22;
+    base = mix(base, vec3(0.8, 0.83, 0.86), smoothstep(uSnowLine, uSnowLine + 25.0, vWorld.y) * (0.5 + vY * 0.4));
     float shade = contactShade(vWorld.xz, tShade);
     base *= mix(shade, 1.0 - (1.0 - shade) * 0.55, vY);
     float ndl = max(dot(vNormal, uLightDir), 0.0) * 0.35 + 0.65;
@@ -139,6 +148,7 @@ export class Grass {
       uWorld: { value: WORLD_SIZE },
       uTexN: { value: TERRAIN_N },
       uTime: { value: 0 },
+      uWind: WX.wind, uWet: WX.wet, uSnowLine: WX.snowLine,
       uLightDir: { value: new THREE.Vector3(0, 1, 0) },
       uLightColor: { value: new THREE.Color() },
       uAmbient: { value: new THREE.Color() },

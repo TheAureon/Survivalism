@@ -555,7 +555,7 @@ export class UI {
     $('body-temp').textContent = `${stats.bodyTemp.toFixed(1)}°C`;
     if (weather) {
       const amb = this.ambient ?? 0;
-      $('weather').textContent = `${weather.name} · ${Math.round(amb)}°C · feels ${Math.round(stats.feelsLike)}°C`;
+      $('weather').textContent = `${weather.label ? weather.label(amb) : weather.name} · ${Math.round(amb)}°C · feels ${Math.round(stats.feelsLike)}°C`;
     }
     this._condT = (this._condT || 0) - dt;
     if (this._condT <= 0) {

@@ -175,6 +175,7 @@ class Game {
     this.ui.onDrop = (item) => this.dropItem(item);
     this.ui.onTake = (g, target, x, y, rot) => this.takeGround(g, target, x, y, rot);
     this.weather.onChange = (st) => this.ui.log(`The weather turns: ${st.name.toLowerCase()}`);
+    this.weather.onForecast = (text) => { if (this.started) this.ui.log(text); };
 
     this.player.onStep = (surface, running) => this.sound.step(surface, running);
     this.player.onScrape = () => { this.sound.thud(); this.juice.shake(0.12); };
@@ -354,7 +355,9 @@ class Game {
   // weather come back when play starts
   enterTitleLook() {
     const W = this.weather;
-    this.titleReal = { time: this.env.time, cur: { ...W.cur } };
+    this.titleReal = { time: this.env.time, cur: { ...W.cur }, wet: W.groundWet, snow: W.snowLine };
+    W.groundWet = 0;
+    W.snowLine = 140;
     this.titleShot = TITLE_SHOTS.includes(TITLE_SHOT_PIN) ? TITLE_SHOT_PIN : TITLE_SHOTS[0];
     this.titleHold = 0;
     this.env.time = this.titleShotTime();
@@ -367,6 +370,8 @@ class Game {
     if (!this.titleReal) return;
     this.env.time = this.titleReal.time;
     Object.assign(this.weather.cur, this.titleReal.cur);
+    this.weather.groundWet = this.titleReal.wet;
+    this.weather.snowLine = this.titleReal.snow;
     this.env.envTimer = 0;
     this.titleReal = null;
     this.titleScene.visible = false;
@@ -1925,6 +1930,9 @@ class Game {
       pr.life -= dt;
       pr.vel.y -= 9.8 * dt;
       pr.vel.multiplyScalar(1 - 0.02 * dt); // a little air drag
+      // and the wind pushes it sideways
+      pr.vel.x += this.weather.windX * 0.12 * dt;
+      pr.vel.z += this.weather.windZ * 0.12 * dt;
       const step = pr.vel.length() * dt;
       dir.copy(pr.vel).normalize();
       let stop = null;
@@ -2381,7 +2389,7 @@ class Game {
       waterTemp: WATER_TEMP,
       wind: this.weather.wind * (canopy ? 0.5 : 1),
       sheltered: !!shelter,
-      rain: this.weather.rain,
+      rain: this.weather.rain * (this.weather.precipitation(ambient) === 'snow' ? 0.4 : 1),
       rainExposure: (canopy ? 0.35 : 1) * (1 - (ITEMS[this.inv.equip.head?.id]?.rainCover || 0)),
       sun: this.env.daylight * this.weather.cur.sun,
       insulation: 8 + (this.hasCoat ? ITEMS.fur_coat.warmth : 0) + (ITEMS[this.inv.equip.head?.id]?.warmth || 0) + (this.sleeping && this.inv.count('bedroll') ? 6 : 0) + (shelter ? 3 : 0),
@@ -2404,13 +2412,58 @@ class Game {
     this.updateChronicle(dt);
     if (!this.stats.alive) this.die();
 
-    this.weather.update(dt, gh, this.camera, !!shelter);
+    this.weather.dayTime = this.env.time;
+    this.weather.update(dt, gh, this.camera, !!shelter, ambient);
+    this.handleWeatherEvents(!!shelter, canopy);
+    // Mist and rain hide you: animals notice you later
+    this.wildlife.visibility = 1 / (1 + Math.max(0, this.weather.cur.fog - 1) * 0.25) * (1 - this.weather.rain * 0.15);
     for (const f of this.campfires) {
       const sheltered = this.shelters.some((s) => s.near(f.x, f.z, 3.5));
       f.update(dt, gh, this.env.elapsed, this.weather.rain, sheltered);
     }
     this.updateCamp(dt, gh);
     this.env.update(dt, p, gameDt);
+  }
+
+  // Lightning: thunder that arrives late from far strikes, trees split on
+  // the hills, and real danger on open high ground
+  handleWeatherEvents(sheltered, canopy) {
+    const W = this.weather;
+    const p = this.player.pos;
+    const exposed = W.storming && p.y > 60 && !sheltered && !canopy && !this.player.swimming;
+    if (exposed) this.hint('lightning-high', 'Your hair prickles with static. Get off the high ground!', 90);
+    while (W.events.length) {
+      const e = W.events.shift();
+      if (e.type !== 'strike') continue;
+      let { x, z } = e;
+      // Lightning finds the highest point around: you, if you stand on a bare summit
+      if (exposed && Math.random() < 0.3) {
+        const a = Math.random() * Math.PI * 2, r = Math.random() < 0.12 ? 0 : 7 + Math.random() * 20;
+        x = p.x + Math.cos(a) * r; z = p.z + Math.sin(a) * r;
+      }
+      const y = Math.max(WATER_LEVEL, this.terrain.heightAt(x, z));
+      const dist = W.strike(x, y, z, this.camera);
+      // Sound travels at about 343 m/s
+      setTimeout(() => this.sound.thunder(dist), (dist / 343) * 1000);
+      const trees = this.veg.query(x, z, 6).filter((o) => TREES.has(o.kind));
+      if (trees.length && dist < 600) {
+        const o = trees[0];
+        this.veg.remove(o, 3000);
+        this.veg.fell(o, x + 1, z);
+        setTimeout(() => this.sound.treeFall(), (dist / 343) * 1000);
+        if (dist < 150) this.ui.log('A bolt splits a tree nearby.');
+      }
+      const hit = Math.hypot(x - p.x, z - p.z);
+      if (hit < 3 && this.stats.alive) {
+        this.stats.damage(55 * this.diff.damage, 'were struck by lightning');
+        this.ui.hurt(60);
+        this.juice.shake(1.2);
+        this.ui.log('Lightning strikes you. The world goes white.');
+      } else if (hit < 30) {
+        this.juice.shake(0.6 * (1 - hit / 30));
+        this.ui.log('Lightning cracks down right beside you!');
+      }
+    }
   }
 
   updateCamp(dt, gh) {
@@ -2488,6 +2541,7 @@ class Game {
       this.player.updateCamera(1);
     }
 
+    this.weather.updateRainbow(this.camera, this.env.sunDir, this.env.daylight);
     const t = this.env.elapsed;
     this.veg.update(dt, t);
     this.decor.update(this.camera.position);

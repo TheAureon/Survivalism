@@ -48,7 +48,7 @@ function serialize(g) {
     savedAt: Date.now(),
     day: g.env.day,
     time: g.env.time,
-    weather: { state: g.weather.state, cur: { ...g.weather.cur }, hoursLeft: g.weather.hoursLeft, windDir: g.weather.windDir },
+    weather: g.weather.serialize(),
     player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch, mode: p.mode },
     stats: { ...Object.fromEntries(STAT_KEYS.map((k) => [k, g.stats[k]])), cond: { ...g.stats.cond } },
     inv: g.inv.serialize(),
@@ -89,8 +89,7 @@ export function applySave(g, d) {
   // Time and weather
   g.env.day = d.day;
   g.env.time = d.time;
-  Object.assign(g.weather, { state: d.weather.state, hoursLeft: d.weather.hoursLeft, windDir: d.weather.windDir });
-  Object.assign(g.weather.cur, d.weather.cur);
+  g.weather.restore(d.weather);
   g.inv.now = g.env.totalHours;
 
   // The survivor

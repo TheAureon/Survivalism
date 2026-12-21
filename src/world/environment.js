@@ -298,9 +298,11 @@ export class Environment {
     fc.lerp(fogNight, 1 - daylight);
     // Fairly strong haze: distant hills and islands fall back in soft layers
     this.scene.fog.density = lerp(0.003, 0.0021, daylight) * (w ? w.cur.fog : 1);
+    const mist = w ? clamp01((w.cur.fog - 3) / 5) : 0;
     if (w) {
-      // Grey the fog under heavy cloud
-      fc.lerp(_c1.setRGB(0.42, 0.45, 0.48).multiplyScalar(0.15 + daylight * 0.85), clamp01(w.cur.cloud - 0.5) * 1.4);
+      // Grey the fog under heavy cloud; a pale, milky white in mist
+      fc.lerp(_c1.setRGB(0.42, 0.45, 0.48).multiplyScalar(0.15 + daylight * 0.85), clamp01(w.cur.cloud - 0.5) * 1.4 * (1 - mist));
+      fc.lerp(_c1.setRGB(0.7, 0.73, 0.75).multiplyScalar(0.06 + daylight * 0.94), mist * 0.85);
       u.cloudCoverage.value = w.cur.cloud;
       u.cloudDensity.value = 0.4 + w.cur.cloud * 0.6;
       eu.cloudCoverage.value = w.cur.cloud;
@@ -311,11 +313,19 @@ export class Environment {
     // Exposure: let the eye adapt a bit at night
     const gloom = w ? clamp01((w.cur.cloud - 0.45) / 0.55) : 0;
     this.renderer.toneMappingExposure = lerp(1.18, 0.88, daylight) * lerp(1, 0.68, gloom) * (1 + twilight * 0.35);
+    // Lightning lights up the whole landscape for an instant
+    const flash = w ? w.flash : 0;
+    if (flash > 0) {
+      this.hemi.intensity += flash * 2.2;
+      this.hemi.color.lerp(_c1.setRGB(0.85, 0.9, 1.0), clamp01(flash));
+      this.renderer.toneMappingExposure *= 1 + flash * 0.5;
+      fc.lerp(_c1.setRGB(0.55, 0.58, 0.68), clamp01(flash) * 0.6);
+    }
     u.rayleigh.value = eu.rayleigh.value = lerp(2.3, 0.5, gloom);
     this.skyDeep.value = daylight * (1 - golden * 0.7) * (1 - gloom);
     this.overcast.position.copy(focus);
-    this.overcastMat.opacity = gloom * 0.9;
-    this.overcastMat.color.setRGB(0.5, 0.53, 0.56).multiplyScalar(0.06 + daylight * 0.94);
+    this.overcastMat.opacity = Math.max(gloom * 0.9, mist * 0.92);
+    this.overcastMat.color.setRGB(0.5, 0.53, 0.56).multiplyScalar(0.06 + daylight * 0.94).lerp(fc, mist);
     this.starMat.opacity *= 1 - gloom;
     this.moon.material.opacity *= 1 - gloom;
     u.turbidity.value = eu.turbidity.value = lerp(1.8, 12, gloom);
