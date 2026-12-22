@@ -616,3 +616,5 @@ html.touch .stat .ico { width: 14px; height: 14px; }
 html.touch .stat .ico svg { width: 14px; height: 14px; }
 html.touch #stats { padding: 7px 9px 7px 8px; }
 html.touch #clock-time { font-size: 22px; }
+html.touch #log { top: 158px; }
+@media (max-width: 800px) { html.touch #log { top: 176px; } }
