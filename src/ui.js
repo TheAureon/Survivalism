@@ -2,6 +2,7 @@
 import { PAGES } from './world/lore.js';
 import { ITEMS, RECIPES, QUICK_SLOTS, CARRY_LIMIT, itemSize, itemWeight, freshness } from './items.js';
 import { ICONS, ICONS_SQ } from './icons.js';
+import { TOUCH, keyText } from './touch.js';
 
 const $ = (id) => document.getElementById(id);
 const CELL = 44;
@@ -174,7 +175,12 @@ export class UI {
   renderDetails() {
     const el = $('details');
     const sel = this.selected;
-    if (!sel) { el.innerHTML = '<div class="dim">Click an item for details. Drag to move, <b>R</b> rotates while dragging, drop outside the panel to put it on the ground. Hover an item and press <b>1–8</b> to bind a quick slot.</div>'; return; }
+    if (!sel) {
+      el.innerHTML = TOUCH
+        ? '<div class="dim">Tap an item for details and actions. Drag to move it; tap with a second finger while dragging to rotate it. Drop it on a quick slot to bind it, or outside the panel to put it on the ground.</div>'
+        : '<div class="dim">Click an item for details. Drag to move, <b>R</b> rotates while dragging, drop outside the panel to put it on the ground. Hover an item and press <b>1–8</b> to bind a quick slot.</div>';
+      return;
+    }
     const { item: it, g } = sel;
     const def = ITEMS[it.id];
     const inv = this.inv;
@@ -237,10 +243,12 @@ export class UI {
     const panel = $('inventory');
     panel.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      // On a touch screen a second finger rotates what the first is dragging
+      if (this.drag) { if (this.drag.active && e.pointerId !== this.drag.id) { e.preventDefault(); this.rotateDrag(); } return; }
       const ref = this.refAt(e.target);
       if (!ref) return;
       e.preventDefault();
-      this.drag = { ...ref, sx: e.clientX, sy: e.clientY, active: false, rot: this.rotOf(ref.item) };
+      this.drag = { ...ref, id: e.pointerId, sx: e.clientX, sy: e.clientY, active: false, rot: this.rotOf(ref.item) };
     });
     panel.addEventListener('pointerover', (e) => { this.hover = this.refAt(e.target); });
     panel.addEventListener('dblclick', (e) => {
@@ -252,7 +260,7 @@ export class UI {
     });
     window.addEventListener('pointermove', (e) => {
       const d = this.drag;
-      if (!d) return;
+      if (!d || e.pointerId !== d.id) return;
       if (!d.active && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 5) {
         d.active = true;
         this.ghost.classList.remove('hidden');
@@ -260,9 +268,14 @@ export class UI {
       }
       if (d.active) this.moveGhost(e.clientX, e.clientY);
     });
+    window.addEventListener('pointercancel', (e) => {
+      if (this.drag?.id !== e.pointerId) return;
+      this.drag = null;
+      this.ghost.classList.add('hidden');
+    });
     window.addEventListener('pointerup', (e) => {
       const d = this.drag;
-      if (!d) return;
+      if (!d || e.pointerId !== d.id) return;
       this.drag = null;
       this.ghost.classList.add('hidden');
       if (!d.active) { this.selected = { item: d.item, g: d.g }; this.renderInventory(); return; }
@@ -270,14 +283,16 @@ export class UI {
     });
     window.addEventListener('keydown', (e) => {
       if (!this.inventoryOpen) return;
-      if (e.code === 'KeyR' && this.drag?.active) {
-        this.drag.rot = !this.drag.rot;
-        this.drawGhost();
-        this.moveGhost(this.drag.x, this.drag.y);
-      }
+      if (e.code === 'KeyR' && this.drag?.active) this.rotateDrag();
       const m = /^Digit([1-8])$/.exec(e.code);
       if (m && this.hover && !this.hover.g) { this.inv.setQuick(+m[1] - 1, this.hover.item); }
     });
+  }
+
+  rotateDrag() {
+    this.drag.rot = !this.drag.rot;
+    this.drawGhost();
+    this.moveGhost(this.drag.x, this.drag.y);
   }
 
   rotOf(item) {
@@ -447,7 +462,7 @@ export class UI {
 
   get inventoryOpen() { return !$('inventory').classList.contains('hidden'); }
 
-  setPrompt(text) { if (this.promptEl.textContent !== text) this.promptEl.textContent = text; }
+  setPrompt(text) { text = keyText(text); if (this.promptEl.textContent !== text) this.promptEl.textContent = text; }
 
   setProgress(v) {
     this.progressEl.style.opacity = v === null ? 0 : 1;
@@ -457,7 +472,7 @@ export class UI {
   // A short message in the middle of the screen (craft results)
   notice(text, bad = false) {
     const el = $('notice');
-    el.textContent = text;
+    el.textContent = keyText(text);
     el.classList.toggle('bad', bad);
     el.classList.remove('show');
     void el.offsetWidth; // restart the animation
@@ -466,7 +481,7 @@ export class UI {
 
   log(text) {
     const d = document.createElement('div');
-    d.textContent = text;
+    d.textContent = keyText(text);
     this.logEl.appendChild(d);
     setTimeout(() => d.remove(), 4000);
     while (this.logEl.children.length > 6) this.logEl.firstChild.remove();
@@ -487,7 +502,7 @@ export class UI {
     this._goalKey = key;
     $('goal-title').textContent = title;
     $('goal-text').textContent = text;
-    $('goal-tip').textContent = tip;
+    $('goal-tip').textContent = keyText(tip);
   }
 
   // "+3 Branches" beside the crosshair; repeat pickups of the same thing add up

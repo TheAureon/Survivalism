@@ -27,6 +27,7 @@ const TITLE_HOLD = 240; // seconds per shot
 import { Player } from './entities/player.js';
 import { Wildlife } from './entities/animals.js';
 import { Input } from './input.js';
+import { TOUCH, TouchControls } from './touch.js';
 import { createItemMesh } from './entities/tools.js';
 import { Inventory, ITEMS, RECIPES, REPAIRS, TOOL_STATS, QUICK_SLOTS, CARRY_LIMIT, spoil, createItem } from './items.js';
 import { GroundItems } from './world/ground.js';
@@ -77,7 +78,8 @@ class Game {
   constructor() {
     this.canvas = document.getElementById('game');
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' }));
-    const low = params.get('quality') === 'low';
+    // Phones and tablets start on low quality; ?quality=high overrides it
+    const low = params.get('quality') === 'low' || (TOUCH && params.get('quality') !== 'high');
     r.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio, 1.5));
     r.setSize(window.innerWidth, window.innerHeight);
     r.shadowMap.enabled = true;
@@ -138,6 +140,7 @@ class Game {
     };
 
     this.input = new Input(this.canvas);
+    if (TOUCH) this.touch = new TouchControls(this.input);
     this.ground = new GroundItems(this.scene, this.terrain);
     this.inv = new Inventory();
     this.inv.now = this.env.totalHours;
