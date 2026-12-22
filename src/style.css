@@ -312,6 +312,17 @@ img.gi { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 .toast.task b { color: #c4e2a6; }
 .toast.record { border-color: rgba(255,170,80,0.8); box-shadow: 0 0 18px rgba(255,160,60,0.35); }
 .toast.record b { color: #ffbf6a; }
+.toast.drift.uncommon { border-color: rgba(159,220,122,0.6); }
+.toast.drift.uncommon b { color: #b8e89a; }
+.toast.drift.rare { border-color: rgba(108,196,255,0.8); box-shadow: 0 0 18px rgba(108,196,255,0.35); }
+.toast.drift.rare b { color: #8fd2ff; }
+.toast.drift.treasure { border-color: rgba(255,192,64,0.95); box-shadow: 0 0 26px rgba(255,180,50,0.55); }
+.toast.drift.treasure b { color: #ffd060; }
+.keep { color: #8a6a2c; font-size: 13px; margin: 4px 0 10px; font-family: system-ui, sans-serif; }
+#death-stats .keep { color: #e6c98a; margin-top: 8px; }
+.feats div { position: relative; }
+.feats i.prog { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: linear-gradient(90deg, #c9a862 calc(var(--p) * 100%), rgba(90,70,40,0.18) 0); }
+.feats i.prog::after { content: attr(data-n); position: absolute; right: 8px; top: 6px; font-size: 11px; font-style: normal; color: #6a5a3c; font-family: system-ui, sans-serif; }
 .toast.close b { color: #ffb3a0; }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-10px) scale(0.92); } 7% { opacity: 1; transform: scale(1.04); } 12% { transform: none; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
 
@@ -489,3 +500,119 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; margin: 0 2px; fon
 #tasks .task { background: rgba(10,12,14,0.35); border: 1px solid rgba(255,240,210,0.08); border-radius: 999px; padding: 2px 10px 2px 7px; }
 #compass-obj.edge { opacity: 0.6; }
 #compass-obj.edge span { display: none; }
+/* ---------- Touch screens (phones and tablets) ---------- */
+html.touch, html.touch body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+html.touch body { position: fixed; inset: 0; }
+html.touch #game, html.touch #intro, html.touch #sleep, html.touch #hud { touch-action: none; }
+html.touch .panel, html.touch #recipes, html.touch #nearby, html.touch #journal-page, html.touch #journal-list, html.touch .title-panel { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+html.touch .item, html.touch .near, html.touch .qslot, html.touch .eslot { touch-action: none; }
+html.touch button { touch-action: manipulation; }
+
+#touch { position: fixed; inset: 0; --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); }
+html.t-panel #touch { visibility: hidden; }
+#t-layer { position: absolute; inset: 0; touch-action: none; }
+.t-stick { position: absolute; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255,255,255,0.06) 0 55%, rgba(255,255,255,0.14) 56% 60%, rgba(255,255,255,0.04) 61%); border: 1.5px solid rgba(255,255,255,0.25); }
+.t-stick.sprint { border-color: rgba(255,210,110,0.85); }
+.t-knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: rgba(240,230,200,0.45); box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+.t-btn { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; border-radius: 50%; touch-action: none;
+  background: rgba(15,18,15,0.42) !important; color: #f3ead2; border: 1.5px solid rgba(243,234,210,0.35); font-weight: 600; letter-spacing: 0.04em; text-shadow: 0 1px 2px #000; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.t-btn b { font-size: 13px; line-height: 1; }
+.t-btn small { font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em; opacity: 0.75; margin-top: 2px; }
+.t-btn.on { background: rgba(201,168,98,0.5) !important; border-color: #f3d98f; }
+.t-strike { width: 86px; height: 86px; right: calc(22px + var(--sr)); bottom: calc(26px + var(--sb)); border-width: 2px; }
+.t-strike b { font-size: 15px; }
+.t-guard { width: 62px; height: 62px; right: calc(122px + var(--sr)); bottom: calc(20px + var(--sb)); }
+.t-jump { width: 62px; height: 62px; right: calc(34px + var(--sr)); bottom: calc(128px + var(--sb)); }
+.t-use { width: 58px; height: 58px; right: calc(116px + var(--sr)); bottom: calc(100px + var(--sb)); }
+.t-act { width: 52px; height: 52px; right: calc(190px + var(--sr)); bottom: calc(60px + var(--sb)); }
+.t-use b, .t-act b { font-size: 19px; }
+.t-bar { position: absolute; top: calc(8px + var(--st)); right: calc(10px + var(--sr)); display: flex; gap: 5px; }
+.t-held { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(108px + var(--sb)); display: flex; gap: 8px; }
+.t-bar .t-btn, .t-held .t-btn { position: static; border-radius: 6px; height: 34px; min-width: 40px; padding: 0 8px; }
+.t-bar .t-btn b, .t-held .t-btn b { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+.t-close { position: fixed; z-index: 40; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); padding: 10px 18px; font-size: 14px; }
+.t-rotate { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; text-align: center; background: rgba(5,7,6,0.94); color: #efe6cf; }
+.t-rotate p { font-size: 18px; margin: 18px 0 8px; }
+.t-rotate small { font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: #8a8270; }
+.t-rot-ico { width: 40px; height: 66px; margin: 0 auto; border: 3px solid #c9a862; border-radius: 8px; animation: trot 2.4s ease-in-out infinite; }
+@keyframes trot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+
+/* HUD laid out around the thumbs */
+html.touch #hotbar { pointer-events: auto; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 4px; }
+html.touch .slot { width: 46px; height: 46px; }
+html.touch #hands-label { bottom: 64px; }
+html.touch #mode-hint { display: none; }
+html.touch #clock { top: 50px; right: calc(14px + env(safe-area-inset-right, 0px)); font-size: 12px; }
+html.touch #clock-time { font-size: 17px; }
+html.touch #saved { top: 112px; }
+html.touch #compass { width: 180px; margin-left: -90px; top: 14px; height: 22px; }
+@media (max-width: 800px) { html.touch #hotbar { left: calc(50% - 64px); } html.touch .slot { width: 40px; height: 40px; } html.touch #hands-label { bottom: 56px; left: calc(50% - 64px); } html.touch .t-held { left: calc(50% - 64px); bottom: calc(96px + var(--sb, 0px)); } html.touch #compass { left: auto; right: calc(12px + env(safe-area-inset-right, 0px)); margin: 0; top: 50px; } html.touch #clock { top: 78px; } html.touch #log { top: 140px; } html.touch #saved { top: 140px; } }
+html.touch #compass-strip { top: 3px; font-size: 11px; }
+html.touch #corner { left: calc(14px + env(safe-area-inset-left, 0px)); top: 8px; gap: 6px; }
+html.touch #goal { max-width: 250px; padding: 5px 9px 6px; }
+html.touch #goal-text { font-size: 13px; }
+html.touch #goal-tip { font-size: 11px; }
+html.touch #stats { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: auto; top: 50%; transform: translateY(-50%); gap: 3px; opacity: 0.9; }
+html.touch .stat .ico { width: 46px; font-size: 9px; letter-spacing: 0.5px; }
+html.touch .stat .bar { width: 96px; height: 7px; }
+html.touch .stat .val { font-size: 10px; min-width: 36px; }
+html.touch #conditions { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: auto; top: calc(50% + 70px); font-size: 11px; }
+html.touch #log { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: auto; top: 104px; font-size: 12px; max-width: 46vw; }
+html.touch #log div { white-space: normal; text-align: right; }
+html.touch #prompt { font-size: 13px; white-space: normal; max-width: 70vw; text-align: center; }
+html.touch #notice { max-width: 70vw; font-size: 13px; }
+html.touch #toasts { top: 40px; }
+html.touch #dawn .dawn-day { font-size: 40px; }
+@media (max-height: 480px) { html.touch #tasks { display: none; } }
+
+/* Inventory and panels on small screens */
+html.touch .panel { max-height: 94vh; width: 96vw; padding: 10px 12px; }
+html.touch .panel h2 { font-size: 17px; margin-bottom: 6px; padding-right: 80px; }
+@media (max-width: 1100px) {
+  html.touch .inv-cols { grid-template-columns: 210px 1fr; gap: 14px; }
+  html.touch .inv-right { grid-column: 1 / -1; }
+  html.touch #recipes { max-height: none; }
+}
+html.touch #details .acts button { padding: 8px 12px; font-size: 13px; }
+html.touch .recipe button { padding: 8px 12px; }
+html.touch .journal-book { width: 96vw; height: 92vh; }
+html.touch .journal-side { width: 210px; padding: 16px 14px; overflow-y: auto; }
+html.touch #journal-page { padding: 22px 26px; }
+html.touch #journal-page p { font-size: 15px; }
+html.touch .map-sheet { padding: 12px 12px 8px; }
+html.touch #map-canvas { width: min(80vh, 86vw); height: min(80vh, 86vw); }
+
+/* Title screen on a short landscape screen */
+@media (max-height: 520px) {
+  .title-main { left: calc(5vw + env(safe-area-inset-left, 0px)); max-width: 46vw; }
+  .logo { font-size: clamp(38px, 11vh, 64px); }
+  .eyebrow { margin-bottom: 6px; font-size: 10px; }
+  .logo-rule { margin: 10px 0 8px; }
+  .tagline { display: none; }
+  .title-nav { gap: 0; }
+  .title-nav button { font-size: 14px; padding: 6px 0; }
+  .title-nav button.primary { font-size: 20px; margin-bottom: 4px; }
+  .save-info { margin: -2px 0 4px; font-size: 11px; }
+  .title-panel { left: auto; right: 4vw; top: 50%; bottom: auto; width: 46vw; max-height: 86vh; overflow-y: auto; padding: 16px 18px; transform: translate(18px, -50%); }
+  .title-panel.open { transform: translate(0, -50%); }
+  .title-panel h2 { font-size: 20px; margin-bottom: 10px; }
+  .title-panel .controls { grid-template-columns: 1fr; gap: 6px; font-size: 12px; }
+  .notes li { font-size: 12px; padding-bottom: 6px; }
+  .title-foot { bottom: 10px; }
+  .card h1 { font-size: 40px; letter-spacing: 6px; }
+  .card { padding: 16px; }
+  #death-stats { font-size: 13px; margin-bottom: 12px; }
+  #ending-text { font-size: 14px; margin-bottom: 16px; }
+}
+/* Upright phones */
+@media (max-width: 600px) {
+  .title-main { left: 6vw; right: 6vw; max-width: none; }
+  .tagline { font-size: 14px; }
+  .title-panel { left: 5vw; right: 5vw; width: auto; max-height: 50vh; overflow-y: auto; }
+}
+html.touch #intro.play { pointer-events: auto; }
+html.touch .stat .ico { width: 14px; height: 14px; }
+html.touch .stat .ico svg { width: 14px; height: 14px; }
+html.touch #stats { padding: 7px 9px 7px 8px; }
+html.touch #clock-time { font-size: 22px; }
