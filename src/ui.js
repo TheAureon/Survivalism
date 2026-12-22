@@ -26,6 +26,30 @@ function badges(it, now) {
   return h;
 }
 
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// "[E] Pick up" -> key cap + text
+const keycaps = (s) => esc(s || '').replace(/\[([A-Za-z0-9]{1,5})\]/g, '<kbd>$1</kbd>');
+
+// Line-drawn weather symbols (no emoji)
+const WX_ICONS = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  moon: '<path d="M19.5 14.6A7.8 7.8 0 1 1 9.4 4.5a6.2 6.2 0 0 0 10.1 10.1z"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 .6-8 5.5 5.5 0 0 0-10.6 1.4A3.3 3.3 0 0 0 7 18z"/>',
+  partly: '<path d="M8.5 4.5v1.6M3.6 9.4h1.6M5 6l1.1 1.1M12 6l-1.1 1.1"/><path d="M6.4 11.6a3.2 3.2 0 0 1 5.5-3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 .5-7 4.8 4.8 0 0 0-9.2 1.2A2.9 2.9 0 0 0 9 19z"/>',
+  rain: '<path d="M7 14h10a4 4 0 0 0 .6-8 5.5 5.5 0 0 0-10.6 1.4A3.3 3.3 0 0 0 7 14z"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>',
+  storm: '<path d="M7 13h10a4 4 0 0 0 .6-8 5.5 5.5 0 0 0-10.6 1.4A3.3 3.3 0 0 0 7 13z"/><path d="M12.5 14l-2.5 4h3l-2 4"/>',
+  snow: '<path d="M7 13h10a4 4 0 0 0 .6-8 5.5 5.5 0 0 0-10.6 1.4A3.3 3.3 0 0 0 7 13z"/><path d="M8 17h.01M12 16h.01M16 17h.01M10 20h.01M14 20h.01"/>',
+  fog: '<path d="M4 9h16M3 13h18M5 17h14"/>',
+  wind: '<path d="M3 9h11a2.5 2.5 0 1 0-2.5-2.5M3 13h15a2.5 2.5 0 1 1-2.5 2.5M3 17h7"/>',
+};
+function weatherIcon(label, daylight) {
+  const l = label.toLowerCase();
+  const k = l.includes('thunder') ? 'storm' : l.includes('snow') || l.includes('blizzard') || l.includes('sleet') ? 'snow'
+    : l.includes('rain') ? 'rain' : l.includes('fog') ? 'fog' : l.includes('wind') ? 'wind'
+    : l.includes('overcast') ? 'cloud' : l.includes('cloudy') ? 'partly' : daylight > 0.25 ? 'sun' : 'moon';
+  return `<svg viewBox="0 0 24 24">${WX_ICONS[k]}</svg>`;
+}
+
 export class UI {
   constructor(inventory) {
     this.inv = inventory;
@@ -50,7 +74,12 @@ export class UI {
 
     const labels = ['N', '·', 'NE', '·', 'E', '·', 'SE', '·', 'S', '·', 'SW', '·', 'W', '·', 'NW', '·'];
     const strip = $('compass-strip');
-    strip.innerHTML = [...labels, ...labels, ...labels].map((l) => `<span>${l}</span>`).join('');
+    const cls = (l) => (l === '·' ? 't' : l === 'N' ? 'c nn' : l.length === 1 ? 'c' : '');
+    strip.innerHTML = [...labels, ...labels, ...labels].map((l) => `<span class="${cls(l)}">${l === '·' ? '|' : l}</span>`).join('');
+    this.objEl = $('compass-obj');
+    this.objective = null; // { x, z } shown on the compass
+    this.playerPos = null;
+    this.crossEl = $('crosshair');
     this.compassStrip = strip;
 
     this.hotbarEl = $('hotbar');
@@ -73,7 +102,7 @@ export class UI {
     const inv = this.inv;
     [...this.hotbarEl.children].forEach((el, i) => {
       const it = inv.findByUid(inv.quick[i]);
-      el.className = 'slot' + (it && it === inv.hands ? ' sel' : '');
+      el.className = 'slot' + (it && it === inv.hands ? ' sel' : '') + (it ? '' : ' empty');
       el.innerHTML = `<span class="n">${i + 1}</span>` + (it ? `${icon(it.id)}${badges(it, inv.now)}` : '');
       el.title = it ? ITEMS[it.id].name : '';
     });
@@ -436,7 +465,13 @@ export class UI {
 
   get inventoryOpen() { return !$('inventory').classList.contains('hidden'); }
 
-  setPrompt(text) { if (this.promptEl.textContent !== text) this.promptEl.textContent = text; }
+  // Key names in square brackets become key caps
+  setPrompt(text) {
+    if (this._prompt === text) return;
+    this._prompt = text;
+    this.promptEl.innerHTML = keycaps(text);
+    this.crossEl.classList.toggle('target', !!text);
+  }
 
   setProgress(v) {
     this.progressEl.style.opacity = v === null ? 0 : 1;
@@ -455,7 +490,7 @@ export class UI {
 
   log(text) {
     const d = document.createElement('div');
-    d.textContent = text;
+    d.innerHTML = keycaps(text);
     this.logEl.appendChild(d);
     setTimeout(() => d.remove(), 4000);
     while (this.logEl.children.length > 6) this.logEl.firstChild.remove();
@@ -548,14 +583,26 @@ export class UI {
   update(dt, stats, env, yaw, underwater, weather) {
     for (const k of ['health', 'food', 'water', 'rest', 'stamina', 'warmth']) {
       const v = stats[k];
-      this.bars[k].fill.style.width = `${v.toFixed(1)}%`;
-      this.bars[k].el.classList.toggle('low', v < 20 && k !== 'stamina');
+      const b = this.bars[k];
+      b.fill.style.width = `${v.toFixed(1)}%`;
+      b.el.classList.toggle('low', v < 20 && k !== 'stamina');
+      // A full, steady bar fades back; stamina disappears entirely when rested
+      const moving = Math.abs(v - (b.last ?? v)) > 0.02 * dt * 60;
+      b.last = v;
+      b.still = moving ? 0 : (b.still || 0) + dt;
+      const full = k === 'stamina' ? v >= stats.maxStamina - 0.5 : v > 65;
+      b.el.classList.toggle('gone', k === 'stamina' && full && b.still > 1.5 && stats.maxStamina > 99);
+      b.el.classList.toggle('calm', full && b.still > 1.5);
     }
     this.bars.stamina.el.querySelector('.cap').style.width = `${100 - stats.maxStamina}%`;
     $('body-temp').textContent = `${stats.bodyTemp.toFixed(1)}°C`;
     if (weather) {
       const amb = this.ambient ?? 0;
-      $('weather').textContent = `${weather.label ? weather.label(amb) : weather.name} · ${Math.round(amb)}°C · feels ${Math.round(stats.feelsLike)}°C`;
+      const label = weather.label ? weather.label(amb) : weather.name;
+      const html = `<b>${label}</b> ${Math.round(amb)}°C <span style="opacity:.7">· feels ${Math.round(stats.feelsLike)}°</span>`;
+      if (html !== this._wxHtml) { $('weather').innerHTML = html; this._wxHtml = html; }
+      const ico = weatherIcon(label, env.daylight);
+      if (ico !== this._wxIco) { $('weather-ico').innerHTML = ico; this._wxIco = ico; }
     }
     this._condT = (this._condT || 0) - dt;
     if (this._condT <= 0) {
@@ -575,6 +622,26 @@ export class UI {
     if (deg < 0) deg += 360;
     const px = (deg / 360) * 16 * 30;
     this.compassStrip.style.transform = `translateX(${180 - 15 - px - 16 * 30}px)`;
+    // Objective marker: bearing relative to where you face, and distance
+    const o = this.objective, pp = this.playerPos;
+    let show = false;
+    if (o && pp) {
+      const dx = o.x - pp.x, dz = o.z - pp.z;
+      const dist = Math.hypot(dx, dz);
+      let rel = (Math.atan2(dx, -dz) * 180) / Math.PI - deg;
+      rel = ((rel + 540) % 360) - 180;
+      const x = rel * (480 / 360);
+      if (dist > 6) {
+        show = true;
+        // Off to the side: pinned at the edge, so it still shows which way to turn
+        const cx = Math.max(-112, Math.min(112, x));
+        this.objEl.classList.toggle('edge', cx !== x);
+        this.objEl.style.transform = `translateX(${cx.toFixed(1)}px)`;
+        const t = dist < 1000 ? `${Math.round(dist / 5) * 5} m` : `${(dist / 1000).toFixed(1)} km`;
+        if (this.objEl.lastChild.textContent !== t) this.objEl.lastChild.textContent = t;
+      }
+    }
+    this.objEl.classList.toggle('on', show);
 
     this.damageFlash = Math.max(0, this.damageFlash - dt * 1.5);
     const lowHp = stats.health < 25 ? 0.25 + Math.sin(performance.now() * 0.006) * 0.1 : 0;

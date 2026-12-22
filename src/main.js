@@ -508,6 +508,20 @@ class Game {
     this.ui.journal = () => ({ found: this.journal, total: PAGES.length, objective: this.objective() });
   }
 
+  // Where the story points you next, for the compass marker
+  objectiveTarget() {
+    if (this.rescued) return null;
+    const L = this.lore;
+    const note = (id) => L.notes.find((n) => n.id === id);
+    if (this.journal.includes('beacon')) return L.summit;
+    if (this.journal.includes('camp')) {
+      const next = ['water', 'wolves', 'cold'].map(note).find((n) => n && !n.taken);
+      return next || L.summit;
+    }
+    if (this.journal.includes('log')) return L.camp;
+    return null;
+  }
+
   objective() {
     if (this.rescued) return 'You were seen. A boat is coming.';
     if (this.journal.includes('beacon')) {
@@ -940,6 +954,8 @@ class Game {
       const p = this.goals.progress(this, goal);
       this.ui.setGoal('First steps', `${goal.text}${p.of ? ` (${p.n}/${p.of})` : ''}`, goal.tip);
     } else this.ui.setGoal('Objective', this.objective(), '');
+    this.ui.playerPos = this.player.pos;
+    this.ui.objective = this.objectiveTarget();
   }
 
 
