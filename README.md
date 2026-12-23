@@ -136,6 +136,7 @@ The first time you land on one, its name appears and the log counts how many you
 - **Storage chest:** a 6 x 5 grid that stays where you build it. Its contents do not count toward your carried weight.
 
 ## Difficulty and first steps
+- **HUD style:** choose Field journal (parchment and ink), Angular plates (clipped dark plates with numbers) or Clean from the title or pause menu.
 
 - **Difficulty** is chosen on the title or pause menu and can be changed at any time:
   - **Relaxed:** hunger, thirst, tiredness and cold run at 60%. Wolf bites hurt less, crafts fail less often and fewer wolves come at night.
