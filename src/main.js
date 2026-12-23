@@ -306,6 +306,24 @@ class Game {
       try { localStorage.setItem('landfall-difficulty', this.difficulty); } catch { /* storage unavailable */ }
       this.refreshDifficulty();
     };
+    // HUD look: field journal, angular plates or clean
+    const HUD_STYLES = [['journal', 'Field journal'], ['plates', 'Angular plates'], ['clean', 'Clean']];
+    const hudBtn = document.getElementById('hudstyle');
+    let hudStyle = 'journal';
+    try { hudStyle = localStorage.getItem('landfall-hud') || 'journal'; } catch { /* storage unavailable */ }
+    const applyHud = () => {
+      const hud = document.getElementById('hud');
+      for (const [k] of HUD_STYLES) hud.classList.toggle(k, k === hudStyle);
+      hudBtn.textContent = `HUD: ${(HUD_STYLES.find(([k]) => k === hudStyle) || HUD_STYLES[0])[1]}`;
+      this.ui._compassHalf = 0;
+    };
+    hudBtn.onclick = () => {
+      const i = HUD_STYLES.findIndex(([k]) => k === hudStyle);
+      hudStyle = HUD_STYLES[(i + 1) % HUD_STYLES.length][0];
+      try { localStorage.setItem('landfall-hud', hudStyle); } catch { /* storage unavailable */ }
+      applyHud();
+    };
+    applyHud();
     document.getElementById('respawn').onclick = () => this.respawn();
     document.getElementById('loadsave').onclick = () => location.reload();
     this.saveData = readSave();

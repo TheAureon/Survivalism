@@ -618,3 +618,156 @@ html.touch #stats { padding: 7px 9px 7px 8px; }
 html.touch #clock-time { font-size: 22px; }
 html.touch #log { top: 158px; }
 @media (max-width: 800px) { html.touch #log { top: 176px; } }
+
+/* ================= HUD styles: Field journal and Angular plates ================= */
+.stat .lbl, .stat .num { display: none; }
+
+/* ---------- Field journal: parchment notes and ink ---------- */
+#hud.journal { --paper: #e7d8b4; --paper2: #d6c194; --ink: #3a2a1a; --ink2: #6b5233; --red: #8e2b1c; --serif: 'Iowan Old Style', Palatino, 'Palatino Linotype', Georgia, serif; }
+#hud.journal #stats, #hud.journal #clock, #hud.journal #goal, #hud.journal #tasks .task, #hud.journal #conditions div,
+#hud.journal #prompt, #hud.journal #log div, #hud.journal .slot, #hud.journal #compass::before, #hud.journal #hands-label, #hud.journal #mode-hint {
+  background:
+    radial-gradient(ellipse at 20% 15%, rgba(255,250,232,0.75), transparent 55%),
+    radial-gradient(ellipse at 85% 90%, rgba(120,84,40,0.18), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(90,60,30,0.035) 0 1px, transparent 1px 3px),
+    linear-gradient(170deg, var(--paper), var(--paper2));
+  color: var(--ink); text-shadow: none; border: none; border-radius: 2px;
+  box-shadow: 0 2px 0 rgba(80,55,25,0.25), 0 4px 12px rgba(0,0,0,0.45);
+  font-family: var(--serif); backdrop-filter: none;
+}
+/* Torn paper edges */
+#hud.journal #stats, #hud.journal #goal, #hud.journal #clock {
+  clip-path: polygon(0 2%, 6% 0, 14% 1.5%, 24% 0, 37% 1.2%, 49% 0, 62% 1.6%, 74% 0.2%, 86% 1.4%, 100% 0, 99.2% 22%, 100% 47%, 99.3% 73%, 100% 100%, 88% 98.6%, 75% 100%, 61% 98.4%, 48% 100%, 35% 98.8%, 22% 100%, 10% 98.5%, 0 100%, 0.8% 76%, 0 50%, 0.7% 24%);
+}
+#hud.journal #stats { padding: 14px 16px 13px 14px; gap: 6px; transform: rotate(-0.8deg); border-left: none; }
+#hud.journal .stat.calm { opacity: 0.8; }
+#hud.journal .stat .ico { display: none; }
+#hud.journal .stat .lbl { display: block; width: 62px; font-style: italic; font-size: 14px; color: var(--ink); }
+#hud.journal .stat .bar { width: 130px; height: 9px; background: none; box-shadow: none; border-bottom: 1.5px dotted rgba(58,42,26,0.45); border-radius: 0; overflow: visible; }
+/* Pen hatching for the fill, in coloured inks */
+#hud.journal .stat .bar div { border-radius: 0; height: 9px; background: repeating-linear-gradient(115deg, var(--c, var(--ink)) 0 1.6px, transparent 1.6px 4.2px) !important; }
+#hud.journal .stat .bar .cap { background: repeating-linear-gradient(65deg, rgba(58,42,26,0.5) 0 1px, transparent 1px 3px) !important; }
+#hud.journal .stat[data-stat=health] { --c: #8e2b1c; }
+#hud.journal .stat[data-stat=food] { --c: #7a4a1a; }
+#hud.journal .stat[data-stat=water] { --c: #22466e; }
+#hud.journal .stat[data-stat=rest] { --c: #4a3a78; }
+#hud.journal .stat[data-stat=stamina] { --c: #556018; }
+#hud.journal .stat[data-stat=warmth] { --c: #9a4e1c; }
+#hud.journal .stat .val { color: var(--ink2); font-family: var(--serif); font-style: italic; font-size: 13px; }
+#hud.journal .stat.low .lbl { color: var(--red); text-decoration: underline wavy rgba(142,43,28,0.7); text-underline-offset: 3px; animation: pulse 1s infinite; }
+#hud.journal .stat.low .bar { box-shadow: none; }
+
+#hud.journal #clock { padding: 8px 14px 9px; transform: rotate(0.9deg); align-items: flex-end; }
+#hud.journal #clock-day { color: var(--red); font-style: italic; letter-spacing: 0.04em; text-transform: none; font-size: 14px; }
+#hud.journal #clock-time { color: var(--ink); font-size: 28px; }
+#hud.journal #weather-row { border-top: 1px solid rgba(58,42,26,0.3); }
+#hud.journal #weather, #hud.journal #weather b { color: var(--ink); font-size: 13px; }
+#hud.journal #weather-ico svg { stroke: var(--ink); filter: none; }
+
+#hud.journal #compass { -webkit-mask-image: none; mask-image: none; width: 320px; margin-left: -160px; }
+#hud.journal #compass::before { clip-path: polygon(0 15%, 4% 0, 96% 8%, 100% 0, 98% 100%, 3% 92%); }
+#hud.journal #compass-strip { color: var(--ink); font-family: var(--serif); }
+#hud.journal #compass-strip span.c { color: var(--ink); }
+#hud.journal #compass-strip span.nn { color: var(--red); }
+#hud.journal #compass-strip span.t { color: rgba(58,42,26,0.4); }
+#hud.journal #compass-mark { border-bottom-color: var(--red); }
+#hud.journal #compass-obj i { background: var(--red); box-shadow: none; }
+#hud.journal #compass-obj span { color: #f1e4c4; text-shadow: 0 1px 2px #000; font-family: var(--serif); font-style: italic; font-size: 11px; }
+
+#hud.journal #hotbar { background: none; gap: 8px; }
+#hud.journal .slot { border-radius: 2px; }
+#hud.journal .slot:nth-child(odd) { transform: rotate(-1.2deg); }
+#hud.journal .slot:nth-child(even) { transform: rotate(1deg); }
+#hud.journal .slot.empty { opacity: 0.55; }
+#hud.journal .slot .n { color: var(--ink2); font-family: var(--serif); font-style: italic; font-size: 12px; }
+/* The chosen slot is circled in red ink */
+#hud.journal .slot.sel { transform: translateY(-3px) rotate(-1deg); box-shadow: 0 0 0 2px var(--red), 0 6px 14px rgba(0,0,0,0.5); }
+#hud.journal .slot.sel .n { color: var(--red); }
+#hud.journal #hands-label { padding: 2px 10px; letter-spacing: 0.04em; text-transform: none; font-style: italic; font-size: 14px; opacity: 1; bottom: 96px; }
+#hud.journal #hands-label:empty { display: none; }
+
+#hud.journal #prompt { border-radius: 2px; padding: 5px 14px; font-size: 15px; transform: translateX(-50%) rotate(-0.6deg); }
+#hud.journal kbd { background: none; color: var(--red); border: 1.5px solid var(--red); border-radius: 3px; box-shadow: none; font-family: var(--serif); font-size: 12px; line-height: 15px; }
+#hud.journal #log div { border-radius: 2px; font-size: 14px; padding: 4px 12px; }
+#hud.journal #log div:nth-child(odd) { transform: rotate(-0.7deg); }
+#hud.journal #log div:nth-child(even) { transform: rotate(0.6deg); }
+#hud.journal #mode-hint { padding: 2px 8px; opacity: 0.85; font-size: 12.5px; }
+
+#hud.journal #goal { padding: 10px 16px 11px 18px; transform: rotate(-0.5deg); position: relative; }
+#hud.journal #goal::before { content: ''; position: absolute; left: 50%; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #d66b55, #7a2416); box-shadow: 0 1px 2px rgba(0,0,0,0.5); }
+#hud.journal #goal-title { color: var(--red); font-style: italic; letter-spacing: 0.04em; text-transform: none; font-size: 13px; }
+#hud.journal #goal-text { color: var(--ink); font-size: 16px; }
+#hud.journal #goal-tip { color: var(--ink2); font-style: italic; }
+#hud.journal #tasks .tasks-head { color: #f1e4c4; font-family: var(--serif); font-style: italic; letter-spacing: 0.05em; text-transform: none; font-size: 13px; text-shadow: 0 1px 2px #000; }
+#hud.journal #tasks .task { border-radius: 2px; padding: 2px 10px 2px 8px; font-size: 13.5px; }
+#hud.journal #tasks .task span { color: var(--ink2); }
+#hud.journal .task i { border-color: var(--ink); border-radius: 1px; }
+#hud.journal .task.done { color: #3f5a24; }
+#hud.journal #conditions div { border-radius: 2px; font-style: italic; }
+#hud.journal #conditions div::before { background: var(--ink2); box-shadow: none; }
+#hud.journal #conditions div.bad { color: var(--red); }
+#hud.journal #conditions div.bad::before { background: var(--red); box-shadow: none; }
+
+/* ---------- Angular plates: clipped corners, gold rules, numbers ---------- */
+#hud.plates { --plate: linear-gradient(180deg, rgba(26,27,28,0.86), rgba(11,12,13,0.86)); --rule: rgba(216,189,122,0.55); --cut: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px); --mono: 'Segoe UI', system-ui, sans-serif; }
+#hud.plates #stats, #hud.plates #clock, #hud.plates #goal, #hud.plates #prompt, #hud.plates #log div, #hud.plates .slot, #hud.plates #conditions div, #hud.plates #tasks .task {
+  background: var(--plate); border: none; border-radius: 0; clip-path: var(--cut); backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+#hud.plates #stats { padding: 11px 14px 11px 12px; gap: 6px; border-left: none; }
+#hud.plates #stats::before { content: 'VITALS'; font-size: 9.5px; letter-spacing: 0.3em; color: var(--gold); margin-bottom: 2px; border-bottom: 1px solid var(--rule); padding-bottom: 4px; }
+#hud.plates .stat.calm { opacity: 0.75; }
+#hud.plates .stat .ico { width: 13px; height: 13px; }
+#hud.plates .stat .ico svg { width: 13px; height: 13px; }
+#hud.plates .stat .lbl { display: block; width: 30px; font-size: 0; }
+#hud.plates .stat .lbl::before { content: attr(data-short); font-size: 10px; font-weight: 700; letter-spacing: 0.12em; color: var(--gold); }
+#hud.plates .stat .bar { width: 138px; height: 8px; border-radius: 0; background: rgba(0,0,0,0.6); box-shadow: inset 0 0 0 1px rgba(216,189,122,0.25); }
+#hud.plates .stat .bar div { border-radius: 0; }
+/* Cut the bar into segments */
+#hud.plates .stat .bar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 9.5px, rgba(8,9,10,0.95) 9.5px 11.5px); pointer-events: none; }
+#hud.plates .stat .num { display: block; min-width: 26px; text-align: right; font-size: 12px; font-weight: 600; color: #f2e9d2; font-variant-numeric: tabular-nums; }
+#hud.plates .stat[data-stat=warmth] .num { display: none; }
+#hud.plates .stat .val { font-size: 12px; font-weight: 600; min-width: 46px; text-align: right; }
+#hud.plates .stat.low .num { color: #ff6a5c; }
+
+#hud.plates #clock { padding: 8px 14px 9px 16px; align-items: flex-end; }
+#hud.plates #clock-day { font-size: 10px; letter-spacing: 0.3em; }
+#hud.plates #clock-time { font-family: var(--mono); font-weight: 300; font-size: 28px; letter-spacing: 0.04em; }
+#hud.plates #weather-row { border-top: 1px solid var(--rule); }
+
+#hud.plates #compass { -webkit-mask-image: none; mask-image: none; clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%); }
+#hud.plates #compass::before { background: var(--plate); border: none; box-shadow: inset 0 1px 0 var(--rule), inset 0 -1px 0 var(--rule); }
+#hud.plates #compass-strip { font-weight: 700; letter-spacing: 0.14em; font-size: 11.5px; }
+#hud.plates #compass-strip span.t { color: rgba(216,189,122,0.45); }
+#hud.plates #compass-obj i { border-radius: 0; }
+
+#hud.plates #hotbar { background: none; gap: 5px; padding: 0; }
+#hud.plates .slot { width: 54px; height: 54px; }
+#hud.plates .slot.empty { opacity: 0.5; }
+#hud.plates .slot.sel { transform: translateY(-3px); background: linear-gradient(180deg, rgba(120,98,48,0.75), rgba(22,18,10,0.9)); box-shadow: inset 0 0 0 1px rgba(240,214,150,0.95), inset 0 3px 0 rgba(240,214,150,0.9); }
+#hud.plates .slot .n { font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; }
+#hud.plates #hands-label { font-size: 10.5px; letter-spacing: 0.24em; font-weight: 600; color: var(--gold); }
+
+#hud.plates #prompt { padding: 6px 16px; font-size: 13px; font-weight: 600; letter-spacing: 0.05em; }
+#hud.plates kbd { border-radius: 0; background: none; color: var(--gold); box-shadow: inset 0 0 0 1.5px var(--gold); clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px); }
+#hud.plates #log div { padding: 5px 14px; font-size: 12.5px; letter-spacing: 0.02em; border-right: none; box-shadow: inset 0 0 0 1px var(--rule), inset 3px 0 0 var(--gold); }
+
+#hud.plates #goal { padding: 8px 16px 10px 14px; border-left: none; }
+#hud.plates #goal-title { font-size: 9.5px; letter-spacing: 0.3em; font-weight: 700; border-bottom: 1px solid var(--rule); padding-bottom: 4px; margin-bottom: 5px; }
+#hud.plates #tasks .tasks-head { font-size: 9.5px; letter-spacing: 0.3em; font-weight: 700; color: var(--gold); }
+#hud.plates #tasks .task { padding: 3px 12px 3px 8px; }
+#hud.plates .task i { border-radius: 0; border-color: var(--gold); }
+#hud.plates #conditions div { padding: 3px 12px 3px 9px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+#hud.plates #conditions div::before { border-radius: 0; transform: rotate(45deg); }
+#hud.plates #conditions div.bad { box-shadow: inset 0 0 0 1px rgba(255,110,90,0.6); }
+html.touch #hud.journal .stat .bar, html.touch #hud.plates .stat .bar { width: 88px; }
+html.touch #hud.journal .stat .lbl { width: 50px; font-size: 12px; }
+html.touch #hud.journal #stats, html.touch #hud.plates #stats { padding: 8px 10px; gap: 3px; }
+html.touch #hud.plates #stats::before { font-size: 8.5px; }
+html.touch #hud.journal #clock-time, html.touch #hud.plates #clock-time { font-size: 20px; }
+html.touch #hud.journal #compass { width: 180px; margin-left: -90px; }
+@media (max-width: 800px) { html.touch #hud.journal #compass { margin: 0; } }
+html.touch #hud.journal .slot, html.touch #hud.plates .slot { width: 44px; height: 44px; }
+html.touch #hud.journal #conditions, html.touch #hud.plates #conditions { top: calc(50% + 128px); }
+html.touch #hud.journal #hands-label, html.touch #hud.plates #hands-label { bottom: 62px; font-size: 12px; }
+@media (max-width: 800px) { html.touch #hud.journal #hands-label, html.touch #hud.plates #hands-label { bottom: 54px; } }

@@ -611,6 +611,9 @@ export class UI {
       const v = stats[k];
       const b = this.bars[k];
       b.fill.style.width = `${v.toFixed(1)}%`;
+      const n = String(Math.round(v));
+      b.num ||= b.el.querySelector('.num');
+      if (b.num && b.num.textContent !== n) b.num.textContent = n;
       b.el.classList.toggle('low', v < 20 && k !== 'stamina');
       // A full, steady bar fades back; stamina disappears entirely when rested
       const moving = Math.abs(v - (b.last ?? v)) > 0.02 * dt * 60;

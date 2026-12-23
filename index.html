@@ -35,12 +35,12 @@
     <div id="conditions"></div>
     <div id="compass"><div id="compass-strip"></div><div id="compass-mark"></div><div id="compass-obj"><i></i><span></span></div></div>
     <div id="stats">
-      <div class="stat" data-stat="health"><span class="ico" title="Health"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.6-9.3A5.2 5.2 0 0 1 12 6.4a5.2 5.2 0 0 1 9.6 4.8c-2.1 4.7-9.6 9.3-9.6 9.3z"/></svg></span><div class="bar"><div></div></div></div>
-      <div class="stat" data-stat="food"><span class="ico" title="Food"><svg viewBox="0 0 24 24"><path d="M15.5 3.5a5 5 0 0 1 0 7.1l-4.2 4.2-2.1-2.1-2.4 2.4a2 2 0 1 1-2.6 2.6 2 2 0 1 1 2.6-2.6l2.4-2.4-2.1-2.1 4.2-4.2a5 5 0 0 1 4.2-2.9z"/></svg></span><div class="bar"><div></div></div></div>
-      <div class="stat" data-stat="water"><span class="ico" title="Water"><svg viewBox="0 0 24 24"><path d="M12 3.2s-6.2 7-6.2 11a6.2 6.2 0 0 0 12.4 0c0-4-6.2-11-6.2-11z"/></svg></span><div class="bar"><div></div></div></div>
-      <div class="stat" data-stat="rest"><span class="ico" title="Rest"><svg viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 1 1 9.4 4.5a6.2 6.2 0 0 0 10.1 10.1z"/></svg></span><div class="bar"><div></div></div></div>
-      <div class="stat" data-stat="stamina"><span class="ico" title="Stamina"><svg viewBox="0 0 24 24"><path d="M13.2 2.5 4.8 13.6h6.4l-1 7.9 8.4-11.1h-6.4z"/></svg></span><div class="bar"><div class="cap"></div><div></div></div></div>
-      <div class="stat" data-stat="warmth"><span class="ico" title="Warmth"><svg viewBox="0 0 24 24"><path d="M10 4.5a2 2 0 0 1 4 0v9.3a4.2 4.2 0 1 1-4 0z"/><path d="M12 9v7" /></svg></span><div class="bar"><div></div></div><span class="val" id="body-temp"></span></div>
+      <div class="stat" data-stat="health"><span class="ico" title="Health"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.6-9.3A5.2 5.2 0 0 1 12 6.4a5.2 5.2 0 0 1 9.6 4.8c-2.1 4.7-9.6 9.3-9.6 9.3z"/></svg></span><span class="lbl" data-short="HP">Health</span><div class="bar"><div></div></div><span class="num"></span></div>
+      <div class="stat" data-stat="food"><span class="ico" title="Food"><svg viewBox="0 0 24 24"><path d="M15.5 3.5a5 5 0 0 1 0 7.1l-4.2 4.2-2.1-2.1-2.4 2.4a2 2 0 1 1-2.6 2.6 2 2 0 1 1 2.6-2.6l2.4-2.4-2.1-2.1 4.2-4.2a5 5 0 0 1 4.2-2.9z"/></svg></span><span class="lbl" data-short="FD">Food</span><div class="bar"><div></div></div><span class="num"></span></div>
+      <div class="stat" data-stat="water"><span class="ico" title="Water"><svg viewBox="0 0 24 24"><path d="M12 3.2s-6.2 7-6.2 11a6.2 6.2 0 0 0 12.4 0c0-4-6.2-11-6.2-11z"/></svg></span><span class="lbl" data-short="H2O">Water</span><div class="bar"><div></div></div><span class="num"></span></div>
+      <div class="stat" data-stat="rest"><span class="ico" title="Rest"><svg viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 1 1 9.4 4.5a6.2 6.2 0 0 0 10.1 10.1z"/></svg></span><span class="lbl" data-short="RST">Rest</span><div class="bar"><div></div></div><span class="num"></span></div>
+      <div class="stat" data-stat="stamina"><span class="ico" title="Stamina"><svg viewBox="0 0 24 24"><path d="M13.2 2.5 4.8 13.6h6.4l-1 7.9 8.4-11.1h-6.4z"/></svg></span><span class="lbl" data-short="STA">Stamina</span><div class="bar"><div class="cap"></div><div></div></div><span class="num"></span></div>
+      <div class="stat" data-stat="warmth"><span class="ico" title="Warmth"><svg viewBox="0 0 24 24"><path d="M10 4.5a2 2 0 0 1 4 0v9.3a4.2 4.2 0 1 1-4 0z"/><path d="M12 9v7" /></svg></span><span class="lbl" data-short="TMP">Warmth</span><div class="bar"><div></div></div><span class="num"></span><span class="val" id="body-temp"></span></div>
     </div>
     <div id="hands-label"></div>
     <div id="hotbar"></div>
@@ -89,6 +89,7 @@
         <p class="save-info hidden" id="save-info"></p>
         <button id="savegame" class="hidden">Save game</button>
         <button id="difficulty">Difficulty: Realistic</button>
+        <button id="hudstyle">HUD: Field journal</button>
         <button id="newgame" class="hidden">New game</button>
         <button data-panel="controls">Controls</button>
         <button data-panel="notes">Field notes</button>
