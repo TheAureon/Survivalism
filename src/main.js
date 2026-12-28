@@ -829,10 +829,82 @@ class Game {
     const el = document.getElementById('intro');
     el.classList.remove('gone');
     el.classList.add('play');
-    const end = () => { el.classList.add('gone'); el.classList.remove('play'); window.removeEventListener('keydown', skip); };
+    let ended = false;
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      el.classList.add('gone'); el.classList.remove('play'); window.removeEventListener('keydown', skip);
+      this.startWake();
+    };
+    // Lie on the sand under the opening lines
+    this.waking = { t: -1, yaw: this.player.yaw };
+    document.body.classList.add('waking');
     const skip = (e) => { if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') end(); };
     window.addEventListener('keydown', skip);
     setTimeout(end, 11000);
+  }
+
+  // ---------- waking on the beach ----------
+  // Face the wreck, lie down in the surf line and open your eyes
+  startWake() {
+    const P = this.player, w = this.lore.wreck;
+    const yaw = Math.atan2(-(w.x - P.pos.x), -(w.z - P.pos.z));
+    this.waking = { t: 0, yaw };
+    P.yaw = yaw; P.pitch = 0;
+    document.getElementById('wake').classList.remove('gone');
+    document.body.classList.add('waking');
+    // Soaked through and chilled from the sea
+    this.stats.wetness = Math.max(this.stats.wetness, 85);
+    this.stats.bodyTemp = Math.min(this.stats.bodyTemp, 36.1);
+    this.stats.stamina = Math.min(this.stats.stamina, 35);
+    this.sound.cough?.();
+  }
+
+  // Runs instead of player control while waking: about 9 seconds
+  updateWake(dt) {
+    const W = this.waking, P = this.player, cam = this.camera;
+    if (W.t < 0) { // still under the title cards: lie still, eyes shut
+      P.viewModel.group.visible = false;
+      cam.position.set(P.pos.x, P.pos.y + 0.22, P.pos.z);
+      cam.rotation.set(1.25, W.yaw + 0.6, 0.5, 'YXZ');
+      return true;
+    }
+    W.t += dt;
+    const t = W.t;
+    const ease = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+    // Eyelids: two slow blinks, then open
+    let open;
+    if (t < 1.2) open = ease(t / 1.2) * 0.35;
+    else if (t < 1.6) open = 0.35 * (1 - ease((t - 1.2) / 0.4));
+    else if (t < 2.8) open = ease((t - 1.6) / 1.2) * 0.7;
+    else if (t < 3.1) open = 0.7 * (1 - ease((t - 2.8) / 0.3)) + 0.1;
+    else open = 0.1 + ease((t - 3.1) / 1.2) * 0.9;
+    const lids = document.querySelectorAll('#wake .lid');
+    lids[0].style.transform = `scaleY(${1 - open})`;
+    lids[1].style.transform = `scaleY(${1 - open})`;
+    document.getElementById('wake').style.setProperty('--vig', String(1 - ease((t - 4) / 5) * 0.9));
+    // Body: on your back, roll up to sitting, then stand and look at the wreck
+    const sit = ease((t - 3.4) / 2.0), stand = ease((t - 6.2) / 1.8);
+    const eye = 0.22 + sit * 0.62 + stand * (1.62 - 0.84);
+    const pitch = 1.25 * (1 - sit) + sit * (-0.25 * (1 - stand)) ;
+    const yaw = W.yaw + 0.6 * (1 - sit) + Math.sin(t * 0.7) * 0.05 * (1 - stand);
+    const roll = 0.5 * (1 - sit) + Math.sin(t * 1.3) * 0.04 * (1 - stand);
+    cam.position.set(P.pos.x, P.pos.y + eye, P.pos.z);
+    cam.rotation.set(pitch, yaw, roll, 'YXZ');
+    P.viewModel.group.visible = t > 6.6;
+    if (t > 3.6 && !W.coughed) { W.coughed = true; this.sound.cough?.(); }
+    if (t >= 8.2) {
+      this.waking = null;
+      P.yaw = yaw; P.pitch = 0;
+      P.viewModel.group.visible = true;
+      document.getElementById('wake').classList.add('gone');
+      document.body.classList.remove('waking');
+      document.body.classList.add('woke');
+      this.ui.log('Soaked and shivering. Get dry: find shelter or make a fire.');
+      setTimeout(() => this.ui.log('Wreckage has washed up on the beach. Search it with [E].'), 2500);
+      return false;
+    }
+    return true;
   }
 
   // Throttled log so repeated failures do not spam
@@ -1905,6 +1977,7 @@ class Game {
 
   applyHit(power = 1) {
     const tool = this.heldTool();
+    this.player.viewModel.impact?.(0.5 + power * 0.5);
     const [treeDmg, rockDmg, creatureDmg, reach] = TOOL_STATS[tool];
     const st = this.stats;
     const weak = (st.stamina < 10 ? 0.55 : 1) * (st.rest < 15 ? 0.75 : 1) * (st.bodyTemp < 35 ? 0.8 : 1);
@@ -1941,15 +2014,20 @@ class Game {
         J.stop(0.05);
       }
     } else if (o.kind === 'bush') {
-      this.sound.chop();
+      this.sound.rustle();
+      this.veg.shake(o, this.player.pos.x, this.player.pos.z, 1.4);
       J.burst(at, 'leaf', 7, { speed: 2, up: 2, size: 0.05, life: 0.9, gravity: 4 });
       o.hp -= 1;
       this.gain('fiber', ITEMS[tool]?.blade ? 2 : 1);
       if (tool !== 'none') this.wearTool(tool, 0.5);
       if (o.hp <= 0) this.veg.remove(o, 400);
     } else {
-      this.sound.chop();
+      this.sound.chop(power, treeDmg >= 0.5);
+      this.veg.shake(o, this.player.pos.x, this.player.pos.z, treeDmg < 0.5 ? 0.4 : 0.6 + power * 0.7);
       J.burst(at, 'wood', treeDmg < 0.5 ? 2 : 6 + Math.round(power * 6), { speed: 3, size: 0.045, life: 0.7 });
+      // Pale chips fly out of the cut, and a few leaves shake loose
+      if (treeDmg >= 0.5) J.burst(at, 'chip', 3 + Math.round(power * 4), { speed: 3.5, up: 2.5, size: 0.06, life: 1.4 });
+      if (o.kind !== 'pine' || Math.random() < 0.5) J.burst(new THREE.Vector3(o.x, o.y + 3 + o.scale * 2, o.z), 'leaf', 3 + Math.round(power * 3), { speed: 1, up: 0.5, size: 0.06, life: 2.4, gravity: 1.2, spread: 2.5 });
       if (treeDmg < 0.5) { J.shake(0.06); return this.hint('tree', "You can't fell a tree with that. Craft a stone axe; gather fallen sticks for now."); }
       J.shake(0.08 + 0.14 * power);
       if (power > 0.9) J.kick(-1.2);
@@ -1974,7 +2052,13 @@ class Game {
   // Wound an animal and tell the player what happened
   strike(a, zone, dmg, sharp, thrown = false) {
     const killed = this.wildlife.wound(a, dmg, zone, { sharp });
-    this.sound.hitFlesh();
+    this.sound.hitFlesh(sharp, killed);
+    // Knock the animal back a little from the blow
+    if (!thrown) {
+      const dx = a.pos.x - this.player.pos.x, dz = a.pos.z - this.player.pos.z, d = Math.hypot(dx, dz) || 1;
+      const push = Math.min(0.45, dmg / 60) / Math.max(0.4, a.sp.scale);
+      a.pos.x += dx / d * push; a.pos.z += dz / d * push;
+    }
     this.ui.hitMarker(zone === 'head', killed);
     a.lastHitByPlayer = this.env.totalHours;
     const J = this.juice;
@@ -2445,7 +2529,10 @@ class Game {
     const p = this.player.pos;
     this.startHours ??= this.env.totalHours;
 
-    if (!this.sleeping) {
+    if (this.waking) {
+      this.player.update(0, this.input, this.stats);
+      this.updateWake(dt);
+    } else if (!this.sleeping) {
       this.handleKeys();
       this.player.update(dt, this.input, this.stats);
       this.target = this.findTarget();

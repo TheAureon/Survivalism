@@ -223,6 +223,7 @@ export class Vegetation {
     this.objects = [];
     this.contacts = [];
     this.falling = [];
+    this.shaking = [];
     this.grid = new Map();
     this.cellSize = 12;
     const rand = mulberry32(seed);
@@ -613,6 +614,7 @@ export class Vegetation {
     // Tip over about the horizontal axis at right angles to the fall direction
     const axis = new THREE.Vector3(dz, 0, -dx);
     this.falling.push({ o, mesh, axis, t: 0, angle: 0, vel: 0, bounced: false });
+    this.shaking = this.shaking.filter((s) => s.o !== o);
   }
 
   updateFalling(dt) {
@@ -650,9 +652,38 @@ export class Vegetation {
     return true;
   }
 
+  // A blow makes a tree or bush shudder away from the hit
+  shake(o, fromX, fromZ, amount = 1) {
+    if (!o.mesh || !o.alive) return;
+    let dx = o.x - fromX, dz = o.z - fromZ;
+    const d = Math.hypot(dx, dz) || 1;
+    const ex = this.shaking.find((s) => s.o === o);
+    if (ex) { ex.t = 0; ex.amp = Math.min(0.09, ex.amp + 0.03 * amount); return; }
+    this.shaking.push({ o, axis: new THREE.Vector3(dz / d, 0, -dx / d), t: 0, amp: 0.045 * amount });
+  }
+
+  updateShaking(dt) {
+    for (let i = this.shaking.length - 1; i >= 0; i--) {
+      const s = this.shaking[i];
+      s.t += dt;
+      const o = s.o;
+      const done = s.t > 1.2 || !o.alive;
+      const ang = done ? 0 : Math.sin(s.t * 26) * s.amp * Math.exp(-s.t * 4);
+      _q.setFromAxisAngle(s.axis, ang);
+      _fm.makeRotationFromQuaternion(_q);
+      _fm2.copy(o.matrix);
+      _fm2.elements[12] = _fm2.elements[13] = _fm2.elements[14] = 0;
+      _fm.multiply(_fm2);
+      _fm.setPosition(o.matrix.elements[12], o.matrix.elements[13], o.matrix.elements[14]);
+      if (o.alive) { o.mesh.setMatrixAt(o.index, done ? o.matrix : _fm); o.mesh.instanceMatrix.needsUpdate = true; }
+      if (done) this.shaking.splice(i, 1);
+    }
+  }
+
   update(dt, elapsed) {
     this.time.value = elapsed;
     if (this.falling.length) this.updateFalling(dt);
+    if (this.shaking.length) this.updateShaking(dt);
     if (this.shadeDirty) this.flushShade();
     this._acc = (this._acc || 0) + dt;
     if (this._acc < 1) return;

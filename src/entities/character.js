@@ -311,6 +311,9 @@ export class ViewModel {
 
   setOutfit(hasCoat) { this.sleeve.material = this.cuff.material = hasCoat ? mats.coat : mats.shirt; }
 
+  // The tool jars back in the hand when it strikes something
+  impact(strength = 1) { this.jolt = Math.min(1.5, (this.jolt || 0) + strength); }
+
   setHeld(type) {
     if (type === this.heldType) return;
     this.heldType = type;
@@ -360,6 +363,13 @@ export class ViewModel {
       if (at < 0.35) { const u = at / 0.35; rx = u * 0.9; dz = u * 0.05; }
       else if (at < 0.6) { const u = (at - 0.35) / 0.25; rx = 0.9 - u * 2.1; ry = u * 0.4; dz = 0.05 - u * 0.15; }
       else { const u = (at - 0.6) / 0.4; rx = -1.2 * (1 - u); ry = 0.4 * (1 - u); dz = -0.1 * (1 - u); }
+    }
+    // Recoil from a strike: snaps back, then settles
+    if (this.jolt > 0) {
+      this.jolt = Math.max(0, this.jolt - dt * 5);
+      const j = this.jolt * this.jolt;
+      rx += j * 0.35; dz += j * 0.05;
+      rz += Math.sin(this.jolt * 30) * j * 0.05;
     }
     this.arm.rotation.set(rx, ry, rz);
     this.arm.position.z = dz;

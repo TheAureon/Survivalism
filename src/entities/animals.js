@@ -49,6 +49,42 @@ function buildQuadruped(kind, rand) {
   under.position.y = -0.07;
   body.add(under);
 
+  // Shoulders and haunches so the body reads as muscle rather than a tube
+  const bw = kind === 'boar' ? 1.3 : kind === 'wolf' ? 1.0 : 0.95;
+  const shoulder = mesh(new THREE.SphereGeometry(0.24, 12, 9), coat);
+  shoulder.scale.set(bw, 1.08, 1.05);
+  shoulder.position.set(0, 0.03, sp.bodyLen * 0.38);
+  const haunch = mesh(new THREE.SphereGeometry(0.25, 12, 9), coat);
+  haunch.scale.set(bw * 1.02, 1.05, 1.1);
+  haunch.position.set(0, 0.04, -sp.bodyLen * 0.4);
+  body.add(shoulder, haunch);
+  // Markings
+  if (kind === 'deer') {
+    const rump = mesh(new THREE.SphereGeometry(0.17, 10, 8), belly);
+    rump.scale.set(1, 1.1, 0.5);
+    rump.position.set(0, 0.02, -sp.bodyLen * 0.4 - 0.18);
+    body.add(rump);
+  }
+  if (kind === 'wolf') {
+    const saddle = mesh(new THREE.CapsuleGeometry(0.17, sp.bodyLen * 0.7, 4, 10), new THREE.MeshStandardMaterial({ color: 0x3f3b38, roughness: 0.95 }));
+    saddle.rotation.x = Math.PI / 2;
+    saddle.scale.set(0.95, 1, 0.7);
+    saddle.position.y = 0.08;
+    body.add(saddle);
+    const chest = mesh(new THREE.SphereGeometry(0.16, 10, 8), belly);
+    chest.scale.set(0.9, 1.1, 0.7);
+    chest.position.set(0, -0.08, sp.bodyLen * 0.5 + 0.05);
+    body.add(chest);
+  }
+  if (kind === 'boar') {
+    // Coarse bristles: darker patches along the flanks
+    const mane = new THREE.MeshStandardMaterial({ color: 0x2c231d, roughness: 1 });
+    const hump = mesh(new THREE.SphereGeometry(0.2, 10, 8), mane);
+    hump.scale.set(1.05, 0.9, 1.4);
+    hump.position.set(0, 0.17, sp.bodyLen * 0.3);
+    body.add(hump);
+  }
+
   const neck = new THREE.Group();
   neck.position.set(0, 0.1, sp.bodyLen / 2 + 0.1);
   body.add(neck);
@@ -86,6 +122,7 @@ function buildQuadruped(kind, rand) {
     ridge.position.set(0, 0.27, 0.05);
     body.add(ridge);
   }
+  const ears = [];
   for (const s of [-1, 1]) {
     const eye = mesh(new THREE.SphereGeometry(0.018, 6, 4), dark);
     eye.position.set(s * 0.07, 0.03, 0.08);
@@ -97,7 +134,13 @@ function buildQuadruped(kind, rand) {
     ear.position.set(s * (rabbit ? 0.04 : 0.07), rabbit ? 0.24 : 0.11, -0.02);
     ear.rotation.z = -s * (kind === 'deer' ? 0.9 : rabbit ? 0.15 : 0.25);
     if (rabbit) ear.rotation.x = -0.35;
-    head.add(ear);
+    // Pivot each ear at its base so it can flick
+    const earPivot = new THREE.Group();
+    earPivot.position.copy(ear.position);
+    ear.position.set(0, 0, 0);
+    earPivot.add(ear);
+    head.add(earPivot);
+    ears.push(earPivot);
     if (kind === 'deer' && rand() < 0.5) {
       const antler = new THREE.Group();
       const bone = new THREE.MeshStandardMaterial({ color: 0xcbb994, roughness: 0.8 });
@@ -135,23 +178,29 @@ function buildQuadruped(kind, rand) {
     hip.position.set(x, -0.05, z);
     body.add(hip);
     const upperLen = sp.legLen * 0.5;
-    const upper = mesh(new THREE.CapsuleGeometry(boar ? 0.075 : 0.055, upperLen, 4, 8), coat);
+    const front = z > 0;
+    // Thigh: thick at the body, thin at the joint
+    const tr = boar ? 0.085 : 0.065;
+    const upper = mesh(new THREE.CylinderGeometry(tr * 0.55, tr * (front ? 1.15 : 1.5), upperLen, 8), coat);
     upper.position.y = -upperLen / 2;
-    hip.add(upper);
+    const cap = mesh(new THREE.SphereGeometry(tr * (front ? 1.15 : 1.5), 8, 6), coat);
+    hip.add(upper, cap);
     const knee = new THREE.Group();
     knee.position.y = -upperLen - 0.02;
     hip.add(knee);
     const lowerLen = sp.legLen * 0.45;
-    const lower = mesh(new THREE.CapsuleGeometry(0.035, lowerLen, 4, 6), coat);
+    const shin = new THREE.MeshStandardMaterial({ color: new THREE.Color(sp.color).multiplyScalar(0.72), roughness: 0.95 });
+    const lower = mesh(new THREE.CapsuleGeometry(boar ? 0.042 : 0.03, lowerLen, 4, 6), shin);
     lower.position.y = -lowerLen / 2;
     knee.add(lower);
     const hoof = mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.06, 6), dark);
     hoof.position.y = -lowerLen - 0.04;
     knee.add(hoof);
-    legs.push({ hip, knee, front: z > 0, phase: (x > 0 ? 0 : Math.PI) + (z > 0 ? 0 : Math.PI * 0.5) });
+    legs.push({ hip, knee, front, phase: (x > 0 ? 0 : Math.PI) + (front ? 0 : Math.PI * 0.5) });
   }
-  root.scale.setScalar(sp.scale * (0.9 + rand() * 0.2));
-  return { root, body, neck, head, tail, legs };
+  const sc = sp.scale * (0.9 + rand() * 0.2);
+  root.scale.setScalar(sc);
+  return { root, body, neck, head, tail, legs, ears, torso, scale: sc };
 }
 
 export class Animal {
@@ -439,8 +488,9 @@ export class Wildlife {
 
     if (a.sp.hop) {
       // Rabbits bound in arcs, with all four legs together
-      a.phase += dt * (a.speed * 2.2 + 0.0001);
+      a.phase += dt * (a.speed / Math.max(0.05, (a.speed > a.sp.walk * 2 ? 1.1 : 0.45) * r.scale / 0.42)) * Math.PI;
       const arc = Math.abs(Math.sin(a.phase));
+      r.ears.forEach((e, i) => { e.rotation.x = Math.sin(performance.now() * 0.004 + i * 2 + a.phase) * 0.12 - arc * 0.4; });
       const moving = Math.min(1, a.speed / a.sp.walk);
       for (const leg of r.legs) leg.hip.rotation.x = (leg.front ? -1 : 1) * arc * 0.8 * moving;
       r.body.position.y = (a.sp.legLen + 0.12) + arc * (a.speed > a.sp.walk * 2 ? 0.55 : 0.18) * moving;
@@ -451,18 +501,49 @@ export class Wildlife {
       return;
     }
     const gallop = a.speed > a.sp.walk * 2;
-    a.phase += dt * (a.speed * (gallop ? 1.6 : 3.5) + 0.0001);
     const amp = Math.min(a.speed / a.sp.walk, 1) * (gallop ? 0.75 : 0.45);
+    // Lock the stride to ground speed so feet do not slide: one cycle covers
+    // about two swings of the leg's reach
+    const reach = a.sp.legLen * r.scale * Math.sin(Math.max(amp, 0.2)) * (gallop ? 4.2 : 2.6);
+    a.phase += dt * (a.speed / Math.max(0.05, reach)) * Math.PI * 2;
     for (const leg of r.legs) {
       const ph = gallop ? a.phase + (leg.front ? 0 : Math.PI) + (leg.phase > Math.PI ? 0.3 : 0) : a.phase + leg.phase;
-      leg.hip.rotation.x = Math.sin(ph) * amp;
-      leg.knee.rotation.x = (leg.front ? -1 : 1) * Math.max(0, Math.cos(ph)) * amp * 0.9;
+      leg.hip.rotation.x = Math.sin(ph) * amp + (leg.front ? 0 : -0.18);
+      // Lift the foot on the forward swing; hind legs keep a backward hock
+      const lift = Math.max(0, Math.cos(ph)) * amp * 1.3;
+      leg.knee.rotation.x = leg.front ? -lift : 0.32 + lift;
     }
+    // Breathing, faster after running
+    a.breath = (a.breath || 0) + dt * (gallop ? 9 : a.state === 'flee' || a.state === 'chase' ? 6 : 2.2);
+    const br = Math.sin(a.breath) * (gallop ? 0.035 : 0.018);
+    r.torso.scale.x = (a.kind === 'wolf' ? 0.95 : a.kind === 'boar' ? 1.25 : 0.9) * (1 + br);
+    // Ears flick now and then, and prick up when alarmed
+    a.earT = (a.earT ?? Math.random() * 3) - dt;
+    if (a.earT < 0) { a.earT = 1.5 + Math.random() * 4; a.earFlick = 0.25; a.earSide = Math.random() < 0.5 ? 0 : 1; }
+    a.earFlick = Math.max(0, (a.earFlick || 0) - dt);
+    r.ears.forEach((e, i) => {
+      const alarm = a.state === 'flee' || a.state === 'chase' ? -0.35 : 0;
+      e.rotation.x = alarm + (i === a.earSide ? Math.sin(a.earFlick * 40) * a.earFlick * 2 : 0);
+    });
+    // Flinch: a sharp jolt of the body and head when hit
+    if (a.hurtFlash > 0) {
+      a.hurtFlash -= dt;
+      const k = Math.max(0, a.hurtFlash) / 0.2;
+      r.body.position.x = Math.sin(k * 20) * 0.06 * k;
+      r.head.rotation.z = Math.sin(k * 25) * 0.4 * k;
+    } else { r.body.position.x = 0; r.head.rotation.z = 0; }
     r.body.position.y = (a.sp.legLen + 0.12) + Math.abs(Math.sin(a.phase)) * (gallop ? 0.08 : 0.02);
     const grazing = a.state === 'idle' && a.kind === 'deer' && Math.sin(a.phase * 0.0 + a.stateTime) > 0;
     const neckBase = a.kind === 'deer' ? 0.5 : 1.1;
     r.neck.rotation.x += ((grazing ? 2.0 : neckBase) - r.neck.rotation.x) * Math.min(1, dt * 2);
     r.tail.rotation.z = Math.sin(performance.now() * 0.006 + a.phase) * 0.2;
+    // Wolves carry their tails low and stiff on the hunt
+    if (a.kind === 'wolf') r.tail.rotation.x += ((a.state === 'chase' ? -1.7 : -2.3) - r.tail.rotation.x) * Math.min(1, dt * 4);
+    // Deer flash the white tail when they bolt
+    if (a.kind === 'deer') r.tail.rotation.x += ((a.state === 'flee' ? -0.6 : -2.6) - r.tail.rotation.x) * Math.min(1, dt * 6);
+    // Idle animals glance about
+    if (a.state === 'idle' || a.state === 'wander') r.neck.rotation.y = Math.sin(performance.now() * 0.0006 + a.phase * 3) * 0.35;
+    else r.neck.rotation.y *= 1 - Math.min(1, dt * 5);
     if (a.windup > 0) {
       r.body.position.y -= 0.12;            // crouch, head low
       r.neck.rotation.x += (1.5 - r.neck.rotation.x) * Math.min(1, dt * 10);

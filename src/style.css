@@ -823,3 +823,13 @@ body.menu-open #hud #hotbar, body.menu-open #hud #hands-label, body.menu-open #h
 #hud #tasks.idle { opacity: 0.35; }
 #hud #mode-hint.idle { opacity: 0; }
 #hud #hotbar.idle { opacity: 0.55; }
+
+/* ================= Waking on the beach ================= */
+#wake { position: fixed; inset: 0; z-index: 24; pointer-events: none; }
+#wake.gone { display: none; }
+#wake .lid { position: absolute; left: -5%; right: -5%; height: 52%; background: #050403; border-radius: 0 0 50% 50% / 0 0 30% 30%; transition: none; }
+#wake .lid.top { top: 0; transform-origin: top; }
+#wake .lid.bot { bottom: 0; transform-origin: bottom; border-radius: 50% 50% 0 0 / 30% 30% 0 0; }
+#wake::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 30%, rgba(10,6,4,0.75)); opacity: var(--vig, 1); }
+body.waking #hud { opacity: 0; }
+body.woke #hud { transition: opacity 2.5s ease; }

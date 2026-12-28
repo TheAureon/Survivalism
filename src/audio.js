@@ -139,9 +139,36 @@ export class Sound {
   }
 
   swing() { this.burst({ freq: 1500, q: 0.5, dur: 0.18, gain: 0.08, attack: 0.06 }); }
-  chop() { this.tone({ f0: 180, f1: 70, dur: 0.15, gain: 0.35 }); this.burst({ freq: 1200, q: 2, dur: 0.08, gain: 0.25 }); }
-  mine() { this.tone({ f0: 1400, f1: 900, dur: 0.12, gain: 0.12, type: 'triangle' }); this.burst({ freq: 3000, q: 1, dur: 0.07, gain: 0.25 }); }
-  hitFlesh() { this.burst({ freq: 250, q: 1, dur: 0.15, gain: 0.35 }); }
+  // Each impact varies a little in pitch so repeats do not sound mechanical
+  chop(power = 1, bites = true) {
+    const v = 0.88 + Math.random() * 0.24;
+    this.tone({ f0: 210 * v, f1: 70 * v, dur: 0.16, gain: 0.32 + power * 0.12 });
+    this.tone({ f0: 620 * v, f1: 380 * v, dur: 0.07, gain: 0.1, type: 'triangle' });
+    this.burst({ freq: (bites ? 1500 : 900) * v, q: 1.6, dur: 0.07, gain: 0.28 });
+    if (bites) this.burst({ freq: 3400 * v, q: 3, dur: 0.04, gain: 0.12, attack: 0.002 });
+  }
+  // Coughing up seawater
+  cough() {
+    for (let i = 0; i < 3; i++) setTimeout(() => {
+      this.burst({ freq: 500 + Math.random() * 200, q: 0.9, dur: 0.18, gain: 0.3, attack: 0.01 });
+      this.tone({ f0: 180, f1: 120, dur: 0.15, gain: 0.08, type: 'sawtooth' });
+    }, i * 380 + Math.random() * 80);
+  }
+  rustle() { this.burst({ freq: 2600 + Math.random() * 800, q: 0.7, dur: 0.35, gain: 0.18, attack: 0.03 }); this.burst({ freq: 900, q: 0.8, dur: 0.12, gain: 0.12 }); }
+  mine() {
+    const v = 0.9 + Math.random() * 0.2;
+    this.tone({ f0: 1450 * v, f1: 1300 * v, dur: 0.25, gain: 0.09, type: 'triangle' });
+    this.tone({ f0: 2900 * v, f1: 2700 * v, dur: 0.12, gain: 0.04, type: 'sine' });
+    this.burst({ freq: 3000 * v, q: 1, dur: 0.07, gain: 0.25 });
+    this.tone({ f0: 160 * v, f1: 90, dur: 0.1, gain: 0.18 });
+  }
+  hitFlesh(sharp = false, killed = false) {
+    const v = 0.85 + Math.random() * 0.3;
+    this.tone({ f0: 130 * v, f1: 55, dur: 0.18, gain: 0.4 });
+    this.burst({ freq: 260 * v, q: 1, dur: 0.15, gain: 0.35 });
+    if (sharp) this.burst({ freq: 1800 * v, q: 2.5, dur: 0.06, gain: 0.16 });
+    if (killed) this.tone({ f0: 90, f1: 40, dur: 0.4, gain: 0.25 });
+  }
   hurt() { this.tone({ f0: 220, f1: 140, dur: 0.25, gain: 0.2, type: 'sawtooth' }); }
   pickup() { this.tone({ f0: 600, f1: 900, dur: 0.12, gain: 0.12, type: 'triangle' }); }
   craft() { this.tone({ f0: 400, f1: 800, dur: 0.2, gain: 0.12, type: 'triangle' }); this.burst({ freq: 2000, dur: 0.1, gain: 0.1 }); }
