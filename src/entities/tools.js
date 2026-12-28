@@ -2,6 +2,7 @@
 // handle pointing along +Y.
 import * as THREE from 'three';
 import { buildSnare, buildRack, buildChest } from '../world/camp.js';
+import { branch, knapped, lashing, handleMat, barkMat, flintMat, stoneMat, cordMat } from './craft.js';
 
 const wood = new THREE.MeshStandardMaterial({ color: 0x6e4b2c, roughness: 0.85 });
 const stone = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 0.9, flatShading: true });
@@ -39,10 +40,8 @@ const furRimMat = new THREE.MeshStandardMaterial({ color: 0xb59a78, roughness: 1
 const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
 
 function handle(len, r = 0.025) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, len, 7), wood);
-  m.position.y = len / 2 - 0.1;
-  m.castShadow = true;
-  return m;
+  // A peeled, slightly crooked haft; grip at the origin
+  return branch(len, r, r * 0.82, { bend: 0.025, y0: -0.1, mat: handleMat });
 }
 
 export function createItemMesh(type) {
@@ -50,51 +49,49 @@ export function createItemMesh(type) {
   g.name = type;
   switch (type) {
     case 'axe': {
-      g.add(handle(0.65));
-      const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.08, 0), stone);
-      head.scale.set(1.6, 1.0, 0.45);
-      head.position.set(0.08, 0.5, 0);
-      head.castShadow = true;
-      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.08, 7), binding);
-      wrap.position.y = 0.5;
-      g.add(head, wrap);
+      g.add(handle(0.65, 0.024));
+      // Wedge of knapped flint seated through the haft, bound with cord
+      const head = knapped(0.075, 1.55, 1.05, 0.38);
+      head.position.set(0.085, 0.47, 0);
+      const butt = knapped(0.03, 1.2, 1, 0.6);
+      butt.position.set(-0.035, 0.47, 0);
+      g.add(head, butt, lashing(0.47, 0.026, 6, 0.1));
       break;
     }
     case 'pickaxe': {
-      g.add(handle(0.7));
-      const head = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.42, 5), stone);
-      head.rotation.z = Math.PI / 2;
-      head.position.set(0.12, 0.56, 0);
-      const back = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.18, 5), stone);
-      back.rotation.z = -Math.PI / 2;
-      back.position.set(-0.1, 0.56, 0);
-      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.09, 7), binding);
-      wrap.position.y = 0.56;
-      g.add(head, back, wrap);
+      g.add(handle(0.7, 0.025));
+      const head = knapped(0.05, 4.2, 0.75, 0.7);
+      head.position.set(0.07, 0.55, 0);
+      head.rotation.z = -0.08;
+      g.add(head, lashing(0.55, 0.027, 7, 0.11));
       break;
     }
     case 'spear': {
-      const h = handle(1.7, 0.022);
-      h.position.y = 0.45;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.22, 4), stone);
-      tip.position.y = 1.42;
-      tip.castShadow = true;
-      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.07, 7), binding);
-      wrap.position.y = 1.3;
-      g.add(h, tip, wrap);
+      const shaft = branch(1.72, 0.021, 0.016, { bend: 0.012, y0: -0.4, mat: handleMat });
+      // Leaf-shaped flint point
+      const tip = knapped(0.045, 0.75, 3.2, 0.3);
+      tip.position.y = 1.43;
+      g.add(shaft, tip, lashing(1.31, 0.018, 6, 0.09));
       break;
     }
     case 'torch': {
-      g.add(handle(0.5, 0.028));
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.1, 7), binding);
-      top.position.y = 0.42;
+      g.add(handle(0.5, 0.026));
+      // Bundle of resinous bark and grass bound at the head
+      for (let i = 0; i < 7; i++) {
+        const a = i / 7 * Math.PI * 2;
+        const s = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.16, 4), i % 2 ? binding : new THREE.MeshStandardMaterial({ color: 0x2a1d12, roughness: 1 }));
+        s.position.set(Math.cos(a) * 0.03, 0.44, Math.sin(a) * 0.03);
+        s.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25);
+        g.add(s);
+      }
+      g.add(lashing(0.4, 0.03, 4, 0.05));
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 7), flameMat);
-      flame.position.y = 0.55;
+      flame.position.y = 0.58;
       flame.name = 'flame';
       const light = new THREE.PointLight(0xff8a30, 4, 14, 1.6);
       light.position.y = 0.6;
       light.name = 'torchLight';
-      g.add(top, flame, light);
+      g.add(flame, light);
       break;
     }
     case 'waterskin': {
@@ -209,46 +206,46 @@ export function createItemMesh(type) {
       break;
     }
     case 'flake': {
-      const m = new THREE.Mesh(new THREE.TetrahedronGeometry(0.06, 0), stone);
-      m.scale.set(1.4, 0.35, 0.8);
-      m.position.y = 0.04;
-      m.castShadow = true;
+      const m = knapped(0.055, 1.5, 0.32, 0.95);
+      m.position.y = 0.02;
       g.add(m);
       break;
     }
     case 'knife': {
-      g.add(handle(0.2, 0.018));
-      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 7), binding);
-      wrap.position.y = 0.1;
-      g.add(wrap);
-      const blade = new THREE.Mesh(new THREE.TetrahedronGeometry(0.06, 0), stone);
-      blade.scale.set(0.55, 2.2, 0.22);
+      g.add(handle(0.2, 0.017));
+      g.add(lashing(0.1, 0.019, 5, 0.06));
+      const blade = knapped(0.045, 0.62, 2.6, 0.22);
       blade.position.y = 0.2;
-      blade.castShadow = true;
       g.add(blade);
       break;
     }
     case 'wood': {
-      for (let i = 0; i < 2; i++) {
-        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.8, 6), wood);
-        b.position.set((i - 0.5) * 0.06, 0.15, 0);
-        b.rotation.z = (i - 0.5) * 0.15;
-        b.castShadow = true;
+      // A short bundle of gathered branches
+      for (let i = 0; i < 3; i++) {
+        const b = branch(0.8, 0.034, 0.022, { bend: 0.07, y0: -0.25, twig: i === 1 });
+        b.position.set((i - 1) * 0.055, 0, (i % 2) * 0.03);
+        b.rotation.z = (i - 1) * 0.1;
         g.add(b);
       }
       break;
     }
     case 'stone': {
-      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.07, 0), stone);
+      const m = knapped(0.07, 1.15, 0.8, 1, stoneMat, 0);
       m.position.y = 0.05;
-      m.castShadow = true;
       g.add(m);
       break;
     }
     case 'fiber': {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 6), new THREE.MeshStandardMaterial({ color: 0x6f8a3a, roughness: 0.9 }));
-      m.position.y = 0.08;
-      g.add(m);
+      // A twisted hank of grass stems, tied in the middle
+      const mat = new THREE.MeshStandardMaterial({ color: 0x8b9450, roughness: 0.95, side: THREE.DoubleSide });
+      for (let i = 0; i < 14; i++) {
+        const a = i / 14 * Math.PI * 2;
+        const st = new THREE.Mesh(new THREE.PlaneGeometry(0.012, 0.34), mat);
+        st.position.set(Math.cos(a) * 0.02, 0.12, Math.sin(a) * 0.02);
+        st.rotation.set(Math.sin(a) * 0.12, a, -Math.cos(a) * 0.12);
+        g.add(st);
+      }
+      g.add(lashing(0.12, 0.022, 3, 0.03));
       break;
     }
     case 'hide':

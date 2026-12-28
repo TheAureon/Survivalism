@@ -325,8 +325,24 @@ export class Vegetation {
     });
 
     // Ground pickups
-    const stickGeo = paint(solid(new THREE.CylinderGeometry(0.035, 0.05, 1.1, 5).rotateZ(Math.PI / 2).translate(0, 0.05, 0)),
-      (out) => out.set(0x6b4a2f), rand, 0.15);
+    // A crooked fallen branch with a side twig
+    const stickParts = [];
+    const crook = (x0, y0, len, r0, r1, ang, segs = 4) => {
+      let x = x0, y = y0, a = ang;
+      for (let i = 0; i < segs; i++) {
+        const l = len / segs, ra = r0 + (r1 - r0) * (i / segs), rb = r0 + (r1 - r0) * ((i + 1) / segs);
+        const c = new THREE.CylinderGeometry(rb, ra, l * 1.04, 5);
+        c.rotateZ(-Math.PI / 2 + a);
+        c.translate(x + Math.cos(a) * l / 2, y + Math.sin(a) * l / 2, 0);
+        stickParts.push(c);
+        x += Math.cos(a) * l; a = (rand() - 0.5) * 0.35;
+      }
+    };
+    crook(-0.55, 0.045, 1.15, 0.05, 0.025, 0);
+    const twig = new THREE.CylinderGeometry(0.012, 0.022, 0.32, 4).rotateZ(-0.9).translate(0.12, 0.05, 0.11);
+    twig.rotateY(0.4);
+    stickParts.push(twig);
+    const stickGeo = paint(solid(mergeGeometries(stickParts.map((p) => p.toNonIndexed()))), (out, mid) => out.setRGB(0.36 + (mid.x % 0.2) * 0.2, 0.25, 0.15), rand, 0.18);
     this.makeKind('stick', stickGeo, bark, candidates.stick, {
       scale: () => 0.8 + rand() * 0.4, radius: 0, hp: 0, resource: 'wood', amount: 1, sink: 0, pickup: true,
     });

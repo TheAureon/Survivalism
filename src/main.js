@@ -11,6 +11,7 @@ import { Raft } from './world/raft.js';
 import { Fish } from './entities/fish.js';
 import { WorldMap } from './world/map.js';
 import { Decor } from './world/decor.js';
+import { Ambient } from './world/ambient.js';
 import { Islets } from './world/islets.js';
 import { Flotsam, TIERS } from './world/flotsam.js';
 import { Site, buildGhost } from './world/sites.js';
@@ -114,6 +115,7 @@ class Game {
     this.env.weather = this.weather;
     this.veg = new Vegetation(this.scene, this.terrain, this.textures, SEED + 1);
     this.decor = new Decor(this.scene, this.terrain, this.veg, SEED + 7);
+    this.ambient = new Ambient(this.scene, this.terrain);
     this.grass = new Grass(this.scene, this.terrain, low ? { count: 40000, half: 30 } : undefined);
     if (low) this.env.sun.shadow.mapSize.set(1024, 1024);
     // The story places the wreck, a dead castaway's camp and the summit beacon;
@@ -313,7 +315,7 @@ class Game {
     try { hudStyle = localStorage.getItem('landfall-hud') || 'journal'; } catch { /* storage unavailable */ }
     const applyHud = () => {
       const hud = document.getElementById('hud');
-      for (const [k] of HUD_STYLES) hud.classList.toggle(k, k === hudStyle);
+      for (const [k] of HUD_STYLES) { hud.classList.toggle(k, k === hudStyle); document.body.classList.toggle(`hud-${k}`, k === hudStyle); }
       hudBtn.textContent = `HUD: ${(HUD_STYLES.find(([k]) => k === hudStyle) || HUD_STYLES[0])[1]}`;
       this.ui._compassHalf = 0;
     };
@@ -1024,6 +1026,21 @@ class Game {
     this.ui.objective = this.objectiveTarget();
   }
 
+
+  // How close the sea is, 0..1, sampled around the player now and then
+  shoreNear() {
+    this.shoreT = (this.shoreT || 0) - 1;
+    if (this.shoreT > 0) return this.shoreV || 0;
+    this.shoreT = 20;
+    const P = this.player.pos;
+    let best = 0;
+    for (const r of [6, 14, 28]) for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      if (this.terrain.heightAt(P.x + Math.cos(a) * r, P.z + Math.sin(a) * r) < 0) best = Math.max(best, 1 - r / 36);
+    }
+    this.shoreV = best;
+    return best;
+  }
 
   // ---------- chronicle: records, feats, daily tasks ----------
   setupChronicle() {
@@ -2641,11 +2658,12 @@ class Game {
     const t = this.env.elapsed;
     this.veg.update(dt, t);
     this.decor.update(this.camera.position);
+    if (this.running) this.ambient.update(dt, { player: this.player, daylight: this.env.daylight, wind: this.weather.wind, windX: this.weather.windX, windZ: this.weather.windZ, rain: this.weather.rain, camera: this.camera });
     this.grass.update(t, this.camera, this.env, this.scene);
     const fireDist = this.campfires.filter((f) => f.lit).reduce((m, f) => Math.min(m, Math.hypot(f.x - this.player.pos.x, f.z - this.player.pos.z)), Infinity);
     this.sound.update(dt, {
       daylight: this.env.daylight, fireDist, underwater: this.player.headUnderwater,
-      wind: this.weather.wind, rain: this.weather.rain, sheltered: !!this.shelterAt(this.player.pos.x, this.player.pos.z),
+      wind: this.weather.wind, rain: this.weather.rain, sheltered: !!this.shelterAt(this.player.pos.x, this.player.pos.z), shore: this.shoreNear(),
     });
     this.ui.update(dt, this.stats, this.env, this.player.yaw, this.player.headUnderwater, this.weather);
     this.refreshTimer -= dt;

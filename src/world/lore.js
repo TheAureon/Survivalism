@@ -79,8 +79,39 @@ export const PAGES = [
 export const BEACON_WOOD = 16;
 
 // Sea-bleached timber, flat-shaded like the rest of the world
-const wreckWood = new THREE.MeshStandardMaterial({ color: 0x6f5e4c, roughness: 0.95, flatShading: true });
-const paleWood = new THREE.MeshStandardMaterial({ color: 0xa08d72, roughness: 0.9, flatShading: true });
+// Weathered plank grain, drawn once
+function grainTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#b8a587';
+  g.fillRect(0, 0, 128, 512);
+  let r = 7;
+  const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * 128, w = 0.6 + rnd() * 1.8;
+    g.strokeStyle = `rgba(70,52,34,${0.12 + rnd() * 0.3})`;
+    g.lineWidth = w;
+    g.beginPath(); g.moveTo(x, 0);
+    for (let y = 0; y <= 512; y += 32) g.lineTo(x + Math.sin(y * 0.02 + i) * 3, y);
+    g.stroke();
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = rnd() * 128, y = rnd() * 512;
+    g.fillStyle = 'rgba(60,42,26,0.55)';
+    g.beginPath(); g.ellipse(x, y, 4, 9, 0, 0, Math.PI * 2); g.fill();
+  }
+  // Grey sun-bleached patches
+  for (let i = 0; i < 18; i++) { g.fillStyle = `rgba(200,198,190,${rnd() * 0.14})`; g.fillRect(rnd() * 128, rnd() * 512, 30 + rnd() * 60, 40 + rnd() * 120); }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const grain = grainTexture();
+const wreckWood = new THREE.MeshStandardMaterial({ color: 0x8a7966, map: grain, roughness: 0.95 });
+const paleWood = new THREE.MeshStandardMaterial({ color: 0xd9ccb4, map: grain, roughness: 0.9 });
+const ironMat = new THREE.MeshStandardMaterial({ color: 0x4a3d34, roughness: 0.6, metalness: 0.5 });
 const cairnStone = new THREE.MeshStandardMaterial({ color: 0x77736b, roughness: 0.95, flatShading: true });
 const darkStone = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 1, flatShading: true });
 const paperMat = new THREE.MeshStandardMaterial({ color: 0xd9cba4, roughness: 0.85, side: THREE.DoubleSide });
@@ -247,10 +278,34 @@ export class Lore {
       this.add(new THREE.BoxGeometry(0.28, 0.05, 1.6 + this.rand()), paleWood, x, y + 0.03, z, 0, this.rand() * 3, (this.rand() - 0.5) * 0.15);
     }
     [x, y, z] = at(3.2, 2.2);
-    const crate = this.add(new THREE.BoxGeometry(0.8, 0.6, 0.6), paleWood, x, y + 0.24, z, 0.08, 0.7, -0.12);
+    const crate = this.buildCrate(x, y + 0.24, z);
     this.crate = { x, y, z, mesh: crate, looted: false };
     const coil = this.add(new THREE.TorusGeometry(0.22, 0.06, 6, 14), ropeMat, x + 0.9, y + 0.05, z - 0.3, Math.PI / 2);
     this.crate.coil = coil;
+  }
+
+  // A ship's crate of slats over a frame, with iron corner straps
+  buildCrate(x, y, z) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.set(0.08, 0.7, -0.12);
+    this.group.add(g);
+    const W = 0.8, H = 0.6, D = 0.6;
+    this.add(new THREE.BoxGeometry(W - 0.04, H - 0.04, D - 0.04), wreckWood, 0, 0, 0, 0, 0, 0, g);
+    // Slats on each long side and the lid
+    for (const sz of [-1, 1]) for (let i = 0; i < 3; i++) {
+      this.add(new THREE.BoxGeometry(W, 0.17, 0.03), paleWood, 0, -0.2 + i * 0.2, sz * D / 2, 0, 0, (this.rand() - 0.5) * 0.03, g);
+    }
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
+      this.add(new THREE.BoxGeometry(0.03, 0.17, D), paleWood, sx * W / 2, -0.2 + i * 0.2, 0, 0, 0, 0, g);
+    }
+    for (let i = 0; i < 4; i++) this.add(new THREE.BoxGeometry(0.19, 0.03, D + 0.02), paleWood, -0.3 + i * 0.2, H / 2, 0, 0, 0, 0, g);
+    // Corner posts and iron straps
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      this.add(new THREE.BoxGeometry(0.06, H + 0.02, 0.06), wreckWood, sx * (W / 2 - 0.01), 0, sz * (D / 2 - 0.01), 0, 0, 0, g);
+    }
+    for (const sx of [-0.28, 0.28]) this.add(new THREE.BoxGeometry(0.05, H + 0.05, D + 0.05), ironMat, sx, 0, 0, 0, 0, 0, g);
+    return g;
   }
 
   cairn(x, z, height = 5) {

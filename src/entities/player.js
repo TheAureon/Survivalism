@@ -229,8 +229,8 @@ export class Player {
     d = Math.atan2(Math.sin(d), Math.cos(d));
     this.facing += d * Math.min(1, dt * 12);
     ch.root.rotation.y = this.facing;
-    ch.update(dt, { speed: this.speed, onGround: this.onGround, swimming: this.swimming });
-    this.viewModel.update(dt, { speed: this.speed, onGround: this.onGround, lookDelta: this.lookDelta });
+    ch.update(dt, { speed: this.speed, onGround: this.onGround, swimming: this.swimming, yaw: this.yaw });
+    this.viewModel.update(dt, { speed: this.speed, onGround: this.onGround, lookDelta: this.lookDelta, sprinting: this.sprinting, vy: this.vel.y });
   }
 
   updateCamera(dt) {

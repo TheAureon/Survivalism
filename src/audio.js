@@ -56,8 +56,40 @@ export class Sound {
     this.rainGain.gain.value = 0;
     rsrc.connect(rf).connect(this.rainGain).connect(this.master);
     rsrc.start();
+    // Surf bed: low rolling noise that swells with each wave
+    const ssrc = ctx.createBufferSource();
+    ssrc.buffer = this.noise;
+    ssrc.loop = true;
+    const sf = ctx.createBiquadFilter();
+    sf.type = 'lowpass';
+    sf.frequency.value = 500;
+    this.surfFilter = sf;
+    this.surfGain = ctx.createGain();
+    this.surfGain.gain.value = 0;
+    ssrc.connect(sf).connect(this.surfGain).connect(this.master);
+    ssrc.start();
     this.birdTimer = 3;
     this.howlTimer = 30;
+    this.cricketTimer = 1;
+  }
+
+  // A cricket: a quick train of high chirps
+  cricket(pan = 0, gain = 0.03) {
+    if (!this.ctx) return;
+    const t0 = this.ctx.currentTime;
+    const f = 4200 + Math.random() * 600;
+    const p = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    if (p) { p.pan.value = pan; p.connect(this.master); }
+    for (let i = 0; i < 3; i++) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const s = t0 + i * 0.055;
+      g.gain.setValueAtTime(0, s);
+      g.gain.linearRampToValueAtTime(gain, s + 0.006);
+      g.gain.linearRampToValueAtTime(0, s + 0.035);
+      o.connect(g).connect(p || this.master);
+      o.start(s); o.stop(s + 0.05);
+    }
   }
 
   setMuted(m) {
@@ -214,9 +246,18 @@ export class Sound {
     setTimeout(() => this.burst({ freq: 50, q: 0.5, type: 'lowpass', dur: 2.5, gain: gain * 0.6, attack: 0.3 }), 500 + Math.random() * 800);
   }
 
-  update(dt, { daylight, fireDist, underwater, wind = 1, rain = 0, sheltered = false }) {
+  update(dt, { daylight, fireDist, underwater, wind = 1, rain = 0, sheltered = false, shore = 0 }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    // Waves break every 6-9 seconds; louder close to the shore and in wind
+    const wave = Math.pow(Math.max(0, Math.sin(t * 0.85) * Math.sin(t * 0.31 + 1)), 2);
+    this.surfGain.gain.setTargetAtTime(underwater ? 0 : shore * (0.04 + wave * 0.16) * (0.7 + wind * 0.04), t, 0.4);
+    this.surfFilter.frequency.setTargetAtTime(380 + wave * 600, t, 0.4);
+    this.cricketTimer -= dt;
+    if (this.cricketTimer <= 0) {
+      this.cricketTimer = 0.25 + Math.random() * 0.9;
+      if (daylight < 0.3 && rain < 0.2 && !underwater && wind < 12) this.cricket(Math.random() * 2 - 1, 0.012 + Math.random() * 0.02);
+    }
     this.rainGain.gain.setTargetAtTime(underwater ? 0 : rain * (sheltered ? 0.12 : 0.22), t, 0.5);
     const gust = (0.03 + (Math.sin(t * 0.3) * 0.5 + 0.5) * 0.04) * (0.5 + wind * 0.15);
     this.windGain.gain.setTargetAtTime(underwater ? 0.01 : gust, t, 0.5);

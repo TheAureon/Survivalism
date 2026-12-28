@@ -108,6 +108,8 @@ export class UI {
       el.title = it ? ITEMS[it.id].name : '';
     });
     const h = inv.hands;
+    const sig = (h && h.uid) + ':' + inv.quick.join(',');
+    if (sig !== this._hotSig) { this._hotSig = sig; this._hotT = 0; }
     $('hands-label').textContent = h ? `In hands: ${ITEMS[h.id].name}${h.qty > 1 ? ` ×${h.qty}` : ''}` : '';
     if (this.inventoryOpen && !this.drag) this.renderInventory();
   }
@@ -398,6 +400,7 @@ export class UI {
 
   toggleInventory(show) {
     $('inventory').classList.toggle('hidden', !show);
+    document.body.classList.toggle('menu-open', !!show);
     if (show) this.renderInventory();
     else { this.drag = null; this.ghost.classList.add('hidden'); }
   }
@@ -589,6 +592,7 @@ export class UI {
       `<div class="task${t.done ? ' done' : ''}"><i></i>${t.text}${t.done || t.n === 1 ? '' : ` <span>${t.have}/${t.n}</span>`}</div>`).join('') : '';
     if (html !== this._tasksHtml) {
       this._tasksHtml = html;
+      this._tasksT = 0;
       $('tasks').innerHTML = html;
       const j = $('journal-tasks');
       if (j) j.innerHTML = tasks ? tasks.list.map((t) => `<div class="task${t.done ? ' done' : ''}"><i></i>${t.text}${t.done ? '' : ` (${t.have}/${t.n})`}</div>`).join('') : '';
@@ -607,6 +611,13 @@ export class UI {
   hurt(amount) { this.damageFlash = Math.min(1, this.damageFlash + amount / 25); }
 
   update(dt, stats, env, yaw, underwater, weather) {
+    // Fade pieces that have not changed for a while
+    this._tasksT = (this._tasksT || 0) + dt;
+    this._hotT = (this._hotT || 0) + dt;
+    this._playT = (this._playT || 0) + dt;
+    $('tasks').classList.toggle('idle', this._tasksT > 12);
+    this.hotbarEl.classList.toggle('idle', this._hotT > 8);
+    $('mode-hint').classList.toggle('idle', this._playT > 45);
     for (const k of ['health', 'food', 'water', 'rest', 'stamina', 'warmth']) {
       const v = stats[k];
       const b = this.bars[k];

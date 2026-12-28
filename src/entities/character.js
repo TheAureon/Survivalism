@@ -13,6 +13,14 @@ const mats = {
   hair: new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.9 }),
   pack: new THREE.MeshStandardMaterial({ color: 0x5a4630, roughness: 0.9 }),
   eye: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3 }),
+  belt: new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 0.7 }),
+  buckle: new THREE.MeshStandardMaterial({ color: 0x9a8a6a, roughness: 0.45, metalness: 0.4 }),
+  strap: new THREE.MeshStandardMaterial({ color: 0x5c432c, roughness: 0.8 }),
+  collar: new THREE.MeshStandardMaterial({ color: 0x3e4a30, roughness: 0.95 }),
+  sole: new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.9 }),
+  patch: new THREE.MeshStandardMaterial({ color: 0x4b4840, roughness: 1 }),
+  wrap: new THREE.MeshStandardMaterial({ color: 0x8a7550, roughness: 1 }),
+  knuckle: new THREE.MeshStandardMaterial({ color: 0xb8896a, roughness: 0.75 }),
 };
 
 // Blocky figure: a rounded head on a square torso, flat box arms and legs.
@@ -64,6 +72,19 @@ export class Character {
     roll.position.set(0, 1.85 * U, -0.72 * U);
     roll.castShadow = true;
     this.spine.add(pack, roll);
+    // Clothing details: collar, belt and buckle, pouch, pack straps
+    const collar = box(1.15 * U, 0.2 * U, 1.06 * U, mats.collar, 1.95 * U);
+    const belt = box(2.04 * U, 0.22 * U, 1.05 * U, mats.belt, 0.12 * U);
+    const buckle = box(0.26 * U, 0.17 * U, 0.06 * U, mats.buckle, 0.12 * U, 0.53 * U);
+    const pouch = box(0.42 * U, 0.4 * U, 0.2 * U, mats.belt, -0.02 * U, 0.5 * U);
+    pouch.position.x = 0.62 * U;
+    this.spine.add(collar, belt, buckle, pouch);
+    for (const sx of [-0.55, 0.55]) {
+      const strap = box(0.18 * U, 2.05 * U, 0.05 * U, mats.strap, U, 0.52 * U);
+      strap.position.x = sx * U;
+      this.spine.add(strap);
+    }
+    this.pack = pack; this.roll = roll; this.collar = collar;
 
     this.neck = pivot(this.spine, 0, 2 * U, 0);
     this.head = new THREE.Mesh(headGeometry(0.6 * U, 0.92 * U, 0.2 * U), mats.skin);
@@ -79,7 +100,10 @@ export class Character {
       const el = pivot(sh, 0, -0.75 * U, 0);
       const fore = box(U, 0.78 * U, U, mats.shirt, -0.38 * U);
       const hand = box(0.98 * U, 0.24 * U, 0.98 * U, mats.skin, -0.87 * U);
-      el.add(fore, hand);
+      // Sleeve rolled back to show a wrapped wrist
+      const cuff = box(1.04 * U, 0.16 * U, 1.04 * U, mats.collar, -0.7 * U);
+      const wrap = box(0.92 * U, 0.12 * U, 0.92 * U, mats.wrap, -0.82 * U);
+      el.add(fore, cuff, wrap, hand);
       const grip = pivot(el, 0, -0.85 * U, 0.05 * U);
       grip.rotation.x = Math.PI / 2;
       return { sh, el, grip, upper, fore };
@@ -93,8 +117,12 @@ export class Character {
       hip.add(box(0.99 * U, 1.02 * U, U, mats.pants, -0.5 * U));
       const knee = pivot(hip, 0, -U, 0);
       knee.add(box(0.99 * U, 0.74 * U, U, mats.pants, -0.37 * U));
+      // A worn patch on one knee
+      if (side < 0) knee.add(box(0.5 * U, 0.4 * U, 0.06 * U, mats.patch, -0.12 * U, 0.5 * U));
       const foot = pivot(knee, 0, -U, 0);
-      foot.add(box(0.99 * U, 0.26 * U, 1.04 * U, mats.boots, 0.13 * U, 0.02 * U));
+      foot.add(box(0.99 * U, 0.3 * U, 1.04 * U, mats.boots, 0.15 * U, 0.02 * U));
+      foot.add(box(1.02 * U, 0.08 * U, 1.14 * U, mats.sole, 0.02 * U, 0.05 * U));
+      foot.add(box(1.03 * U, 0.06 * U, 1.06 * U, mats.strap, 0.3 * U, 0.02 * U));
       return { hip, knee, foot };
     };
     this.legL = leg(1);
@@ -149,6 +177,16 @@ export class Character {
     b.run += (Math.min(speed / 4.5, 1.8) - b.run) * k;
 
     this.phase += dt * (speed > 0.2 ? 2.2 + speed * 0.95 : 0);
+    // Landing: a quick dip when the feet touch down after a fall
+    if (onGround && this.wasAir > 0.25) this.land = Math.min(1, this.wasAir * 1.4);
+    this.wasAir = onGround ? 0 : (this.wasAir || 0) + dt;
+    this.land = Math.max(0, (this.land || 0) - dt * 4);
+    // Turning: lean into the turn
+    const yaw = state.yaw ?? 0;
+    let dyaw = yaw - (this.lastYaw ?? yaw);
+    dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+    this.lastYaw = yaw;
+    this.lean = (this.lean || 0) + ((dt > 0 ? THREE.MathUtils.clamp(-dyaw / dt * 0.05 * Math.min(speed / 3, 1), -0.18, 0.18) : 0) - (this.lean || 0)) * Math.min(1, dt * 6);
     const p = this.phase;
     const a = Math.min(b.run, 1.6) * 0.55 * (1 - b.air);
     const s = Math.sin(p), c = Math.cos(p);
@@ -163,14 +201,24 @@ export class Character {
     this.legR.foot.rotation.x = 0.2 * a * s;
 
     // Body
-    this.body.position.y = HIP_Y + Math.abs(s) * 0.045 * a - b.air * 0.05 - (1 - Math.min(a * 3, 1)) * 0.005 * Math.sin(t * 2);
-    this.spine.rotation.x = 0.06 * b.run + Math.sin(t * 1.8) * 0.015 + b.swim * 0.9;
+    const ld = Math.sin(this.land * Math.PI) * 0.12;
+    this.body.position.y = HIP_Y + Math.abs(s) * 0.045 * a - b.air * 0.05 - (1 - Math.min(a * 3, 1)) * 0.005 * Math.sin(t * 2) - ld;
+    this.legL.knee.rotation.x += ld * 3; this.legR.knee.rotation.x += ld * 3;
+    this.legL.hip.rotation.x -= ld * 1.5; this.legR.hip.rotation.x -= ld * 1.5;
+    // Idle: breathing and a slow shift of weight
+    const idle = 1 - Math.min(a * 3, 1);
+    const breath = Math.sin(t * 1.6);
+    this.torso.scale.set(1 + breath * 0.012 * idle, 1 + breath * 0.008 * idle, 1 + breath * 0.02 * idle);
+    this.body.rotation.z = this.lean + Math.sin(t * 0.45) * 0.02 * idle;
+    this.body.position.x = Math.sin(t * 0.45) * 0.015 * idle;
+    this.spine.rotation.x = 0.06 * b.run + Math.sin(t * 1.8) * 0.015 + b.swim * 0.9 + ld * 0.6;
     this.spine.rotation.y = s * a * 0.15;
-    this.neck.rotation.x = -0.06 * b.run - b.swim * 0.8;
+    this.neck.rotation.x = -0.06 * b.run - b.swim * 0.8 + Math.sin(t * 0.7) * 0.03 * idle;
+    this.neck.rotation.y = Math.sin(t * 0.31) * 0.12 * idle;
 
     // Arms swing opposite to legs
     const holding = !!this.heldType;
-    this.armL.sh.rotation.set(s * a * 0.9 - b.air * 1.2 - b.swim * (1.5 + Math.sin(t * 4) * 1.2), 0, 0.08 + b.air * 0.3);
+    this.armL.sh.rotation.set(s * a * 0.9 - b.air * 1.2 - b.swim * (1.5 + Math.sin(t * 4) * 1.2) + breath * 0.03 * idle, 0, 0.08 + b.air * 0.3 + idle * 0.03);
     this.armL.el.rotation.x = -0.25 - Math.max(0, s) * a * 0.6;
     let rsh = -s * a * 0.9 - b.air * 1.2;
     let rel = -0.25 - Math.max(0, -s) * a * 0.6;
@@ -220,13 +268,22 @@ export class ViewModel {
     cuff.position.z = 0.085;
     const wrist = new THREE.Mesh(new RoundedBoxGeometry(0.066, 0.06, 0.05, 2, 0.01), mats.skin);
     wrist.position.z = 0.06;
-    fore.add(sleeve, cuff, wrist);
+    // Cord wrapped round the wrist
+    const wrap = new THREE.Mesh(new RoundedBoxGeometry(0.074, 0.068, 0.03, 2, 0.01), mats.wrap);
+    wrap.position.z = 0.055;
+    for (let i = 0; i < 3; i++) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.004, 4, 12), mats.strap);
+      band.scale.set(1, 0.92, 1);
+      band.position.z = 0.044 + i * 0.012;
+      fore.add(band);
+    }
+    fore.add(sleeve, cuff, wrist, wrap);
     // A closed fist: palm, a row of knuckles and a thumb wrapped across
     const hand = new THREE.Group();
-    const palm = new THREE.Mesh(new RoundedBoxGeometry(0.078, 0.07, 0.075, 2, 0.014), mats.skin);
+    const palm = new THREE.Mesh(new RoundedBoxGeometry(0.078, 0.07, 0.075, 3, 0.02), mats.skin);
     hand.add(palm);
     for (let i = 0; i < 4; i++) {
-      const k = new THREE.Mesh(new RoundedBoxGeometry(0.018, 0.026, 0.03, 1, 0.006), mats.skin);
+      const k = new THREE.Mesh(new RoundedBoxGeometry(0.018, 0.026, 0.03, 2, 0.007), mats.knuckle);
       k.position.set(-0.028 + i * 0.0187, 0.028, -0.036);
       k.rotation.x = -0.5;
       hand.add(k);
@@ -246,6 +303,10 @@ export class ViewModel {
     this.bob = 0;
     this.attack = 0;
     this.sway = new THREE.Vector2();
+    this.swayV = new THREE.Vector2();
+    this.tilt = 0;
+    this.dip = 0;
+    this.dipV = 0;
   }
 
   setOutfit(hasCoat) { this.sleeve.material = this.cuff.material = hasCoat ? mats.coat : mats.shirt; }
@@ -262,19 +323,32 @@ export class ViewModel {
     }
   }
 
-  update(dt, { speed, onGround, lookDelta }) {
+  update(dt, { speed, onGround, lookDelta, sprinting = false, vy = 0 }) {
+    dt = Math.min(dt, 0.05);
     if (onGround && speed > 0.2) this.bob += dt * (2.2 + speed * 0.95);
     const amp = Math.min(speed / 4.5, 1.6) * 0.012;
-    this.sway.x += (-lookDelta.x * 0.0004 - this.sway.x) * Math.min(1, dt * 8);
-    this.sway.y += (lookDelta.y * 0.0004 - this.sway.y) * Math.min(1, dt * 8);
+    // Springy lag behind the view, so the arm has weight
+    const tx = THREE.MathUtils.clamp(-lookDelta.x * 0.0005, -0.05, 0.05), ty = THREE.MathUtils.clamp(lookDelta.y * 0.0005, -0.05, 0.05);
+    this.swayV.x += ((tx - this.sway.x) * 90 - this.swayV.x * 11) * dt;
+    this.swayV.y += ((ty - this.sway.y) * 90 - this.swayV.y * 11) * dt;
+    this.sway.x += this.swayV.x * dt;
+    this.sway.y += this.swayV.y * dt;
+    // Landing dip, also on a spring
+    if (onGround && !this.grounded && this.fallV < -3) this.dipV -= Math.min(1.4, -this.fallV * 0.09);
+    this.grounded = onGround;
+    this.fallV = onGround ? 0 : vy;
+    this.dipV += (-this.dip * 120 - this.dipV * 14) * dt;
+    this.dip += this.dipV * dt;
+    // Sprinting tips the tool down and inward
+    this.tilt += ((sprinting && speed > 3 ? 1 : 0) - this.tilt) * Math.min(1, dt * 6);
     // Empty-handed, the fist rests low at the edge of view
     this.lower = (this.lower || 0) + ((this.heldType ? 0 : 1) - (this.lower || 0)) * Math.min(1, dt * 6);
     this.group.position.set(
       this.base.x + Math.sin(this.bob) * amp + this.sway.x + this.lower * 0.03,
-      this.base.y - this.lower * 0.09 + Math.abs(Math.cos(this.bob)) * amp * 0.8 + this.sway.y + Math.sin(performance.now() * 0.0015) * 0.003,
-      this.base.z
+      this.base.y - this.lower * 0.09 + Math.abs(Math.cos(this.bob)) * amp * 0.8 + this.sway.y + Math.sin(performance.now() * 0.0015) * 0.003 + this.dip * 0.06 - this.tilt * 0.03,
+      this.base.z + this.tilt * 0.02
     );
-    let rx = 0, ry = 0, rz = 0, dz = 0;
+    let rx = -this.tilt * 0.45 + Math.sin(this.bob * 2) * amp * 0.6, ry = this.tilt * 0.35, rz = this.sway.x * 2.5 + Math.cos(this.bob) * amp * 1.5, dz = 0;
     const g = this.guard || 0;
     if (g > 0) {
       if (this.aimPose) { rx = 0.5 * g; dz = 0.12 * g; this.group.position.y += 0.08 * g; }

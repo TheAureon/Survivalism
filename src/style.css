@@ -771,3 +771,55 @@ html.touch #hud.journal .slot, html.touch #hud.plates .slot { width: 44px; heigh
 html.touch #hud.journal #conditions, html.touch #hud.plates #conditions { top: calc(50% + 128px); }
 html.touch #hud.journal #hands-label, html.touch #hud.plates #hands-label { bottom: 62px; font-size: 12px; }
 @media (max-width: 800px) { html.touch #hud.journal #hands-label, html.touch #hud.plates #hands-label { bottom: 54px; } }
+
+/* ================= Menus to match the field journal ================= */
+/* A leather-bound book: dark cover edge, parchment page inside */
+body.hud-journal #inventory.panel {
+  --paper: #e9dcba; --paper2: #d8c597; --ink: #34261a; --ink2: #6e5838; --red: #8e2b1c; --gold: #b8913f;
+  font-family: 'Iowan Old Style', Palatino, 'Palatino Linotype', Georgia, serif;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 30% 10%, rgba(255,250,232,0.7), transparent 55%),
+    radial-gradient(ellipse at 90% 95%, rgba(120,84,40,0.22), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(90,60,30,0.03) 0 1px, transparent 1px 3px),
+    linear-gradient(170deg, var(--paper), var(--paper2));
+  border: 10px solid #3b2a1c;
+  border-image: linear-gradient(135deg, #4a3423, #2a1d13 40%, #4a3423) 1;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px #1a120b, 0 20px 60px rgba(0,0,0,0.65), inset 0 0 60px rgba(110,80,40,0.25);
+}
+body.hud-journal #inventory h2 { font-weight: 400; font-size: 30px; color: var(--ink); letter-spacing: 0.02em; border-bottom: 1px solid rgba(52,38,26,0.3); padding-bottom: 8px; }
+body.hud-journal #inventory h2 .hint, body.hud-journal #inventory .dim, body.hud-journal #inventory .craft-note { color: var(--ink2); font-style: italic; }
+body.hud-journal #inventory #weight { color: var(--red); font-style: italic; }
+body.hud-journal #inventory h3 { color: var(--red); font-style: italic; text-transform: none; letter-spacing: 0.03em; font-size: 16px; font-weight: 400; border-bottom: 1px dotted rgba(52,38,26,0.35); padding-bottom: 3px; }
+body.hud-journal #inventory .grid {
+  background-color: rgba(120,90,50,0.08);
+  background-image: linear-gradient(rgba(52,38,26,0.18) 1px, transparent 1px), linear-gradient(90deg, rgba(52,38,26,0.18) 1px, transparent 1px);
+  border: 1.5px solid rgba(52,38,26,0.5); border-radius: 0;
+}
+body.hud-journal #inventory .item { background: rgba(255,248,226,0.55); border: 1px solid rgba(52,38,26,0.35); border-radius: 2px; box-shadow: 0 1px 2px rgba(60,40,20,0.25); }
+body.hud-journal #inventory .item:hover { background: rgba(255,250,235,0.9); }
+body.hud-journal #inventory .item.sel { outline: 2px solid var(--red); }
+body.hud-journal #inventory .item .q, body.hud-journal #inventory .slot .n { color: var(--ink); text-shadow: 0 0 3px #fff8e8; }
+body.hud-journal #inventory #equip > *, body.hud-journal #inventory #quick > * { background: rgba(120,90,50,0.08) !important; border: 1.5px dashed rgba(52,38,26,0.4) !important; border-radius: 2px !important; color: var(--ink2) !important; }
+body.hud-journal #inventory #details { background: rgba(255,248,226,0.45); border: 1px solid rgba(52,38,26,0.25); color: var(--ink); border-radius: 2px; }
+body.hud-journal #inventory #nearby { border-color: rgba(52,38,26,0.35); color: var(--ink2); }
+body.hud-journal #inventory .recipe { background: rgba(255,248,226,0.45); border: 1px solid rgba(52,38,26,0.18); border-radius: 2px; }
+body.hud-journal #inventory .recipe .info b { color: var(--ink); font-size: 16px; font-weight: 600; }
+body.hud-journal #inventory .recipe .cost, body.hud-journal #inventory .recipe .reqs, body.hud-journal #inventory .recipe .desc { color: var(--ink2); }
+body.hud-journal #inventory .recipe .miss, body.hud-journal #inventory .craft-note .miss { color: var(--red); }
+body.hud-journal #inventory .recipe .okr { color: #46602a; }
+body.hud-journal #inventory button { font-family: inherit; background: none; color: var(--red); border: 1.5px solid var(--red); border-radius: 2px; font-style: italic; font-weight: 600; }
+body.hud-journal #inventory button:not(:disabled):hover { background: var(--red); color: #f4e8cc; }
+body.hud-journal #inventory button:disabled { color: rgba(52,38,26,0.35); border-color: rgba(52,38,26,0.25); }
+body.hud-journal #inventory .recipe.locked { opacity: 0.6; }
+/* Hide the HUD behind open books */
+body.menu-open #hud #stats, body.menu-open #hud #corner, body.menu-open #hud #clock, body.menu-open #hud #compass,
+body.menu-open #hud #hotbar, body.menu-open #hud #hands-label, body.menu-open #hud #mode-hint, body.menu-open #hud #conditions { opacity: 0; transition: opacity 0.2s; }
+
+/* ================= Quieter HUD ================= */
+/* Daily tasks and the view hint fade back once they have been seen */
+#hud #tasks, #hud #mode-hint, #hud #compass, #hud #hotbar { transition: opacity 0.8s ease; }
+#hud #tasks.idle { opacity: 0.35; }
+#hud #mode-hint.idle { opacity: 0; }
+#hud #hotbar.idle { opacity: 0.55; }

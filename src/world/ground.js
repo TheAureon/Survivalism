@@ -2,6 +2,7 @@
 // inventory is full, or belongings left behind on death.
 import * as THREE from 'three';
 import { createItemMesh } from '../entities/tools.js';
+import { branch, knapped, stoneMat } from '../entities/craft.js';
 import { ITEMS } from '../items.js';
 
 const mats = {
@@ -27,14 +28,26 @@ export function meshFor(id) {
   };
   switch (id) {
     case 'wood':
-      for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.04, 0.05, 0.9, 6), mats.wood, 0.05, 0, Math.PI / 2).position.z = (i - 1) * 0.09;
+      for (let i = 0; i < 3; i++) {
+        const br = branch(0.9, 0.045, 0.03, { bend: 0.07, twig: i !== 1 });
+        br.rotation.set(0, (i - 1) * 0.25, Math.PI / 2);
+        br.position.set(0.45, 0.04 + (i === 1 ? 0.05 : 0), (i - 1) * 0.08);
+        g.add(br);
+      }
       return g;
-    case 'stone':
-      add(new THREE.DodecahedronGeometry(0.09, 0), mats.stone, 0.07);
+    case 'stone': {
+      const m = knapped(0.09, 1.15, 0.75, 1, stoneMat, 0);
+      m.position.y = 0.05;
+      g.add(m);
       return g;
-    case 'fiber':
-      add(new THREE.CylinderGeometry(0.05, 0.06, 0.35, 6), mats.fiber, 0.05, 0, Math.PI / 2);
+    }
+    case 'fiber': {
+      const fm = createItemMesh('fiber');
+      fm.rotation.z = Math.PI / 2;
+      fm.position.set(0.12, 0.03, 0);
+      g.add(fm);
       return g;
+    }
     case 'hide': {
       // An irregular pelt with leg flaps
       add(new THREE.CircleGeometry(0.3, 9), mats.hide, 0.02, -Math.PI / 2).scale.set(1.2, 0.85, 1);
