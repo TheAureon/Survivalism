@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createItemMesh } from './tools.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { MODELS } from '../assets/assets.js';
 
 const mats = {
   skin: new THREE.MeshStandardMaterial({ color: 0xc69c7b, roughness: 0.75 }),
@@ -58,7 +60,7 @@ function pivot(parent, x, y, z) {
   return p;
 }
 
-export class Character {
+export class BlockCharacter {
   constructor() {
     this.root = new THREE.Group();
     this.body = pivot(this.root, 0, HIP_Y, 0);
@@ -375,5 +377,145 @@ export class ViewModel {
     this.arm.position.z = dz;
     const flame = this.grip.getObjectByName('flame');
     if (flame) flame.scale.setScalar(0.85 + Math.sin(performance.now() * 0.023) * 0.1);
+  }
+}
+
+// Third-person body: the CC0 "Adventurer" by Quaternius, driven by its own
+// animation clips and blended by speed, with the held item in the right
+// hand and headwear on the head bone.
+const _ws = new THREE.Vector3();
+export class Character {
+  constructor() {
+    const src = MODELS.adventurer;
+    this.root = new THREE.Group();
+    this.model = cloneSkinned(src.scene);
+    this.root.add(this.model);
+    this.mixer = new THREE.AnimationMixer(this.model);
+    this.act = {};
+    for (const n of ['Idle', 'Idle_Sword', 'Walk', 'Run', 'Sword_Slash', 'Interact', 'HitRecieve', 'Death', 'Roll']) {
+      const c = src.clips[n];
+      if (!c) continue;
+      const a = this.mixer.clipAction(c);
+      a.enabled = true; a.setEffectiveWeight(0); a.play();
+      this.act[n] = a;
+    }
+    this.act.Sword_Slash.setLoop(THREE.LoopOnce); this.act.Sword_Slash.clampWhenFinished = true;
+    this.w = { Idle: 1, Idle_Sword: 0, Walk: 0, Run: 0 };
+    this.bones = {};
+    this.model.traverse((o) => { if (o.isBone) this.bones[o.name] = o; });
+    this.meshes = {};
+    this.model.traverse((o) => { if (o.isMesh) (this.meshes[o.parent?.name || o.name] ||= []).push(o); });
+    this.model.traverse((o) => { if (o.isMesh && /backpack/i.test(o.name + (o.parent?.name || ''))) (this.packMeshes ||= []).push(o); });
+    // Shirt materials, recoloured when the fur coat is worn
+    this.shirtMats = [];
+    this.model.traverse((o) => {
+      if (!o.isMesh || !/Body/i.test(o.name + (o.parent?.name || ''))) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) if (m.color && m.color.g > m.color.r * 0.9 && m.color.g > m.color.b) this.shirtMats.push({ m, base: m.color.clone() });
+    });
+    this.grip = new THREE.Group();
+    this.hat = new THREE.Group();
+    this.attachToBone(this.grip, 'WristR');
+    this.attachToBone(this.hat, 'Head');
+    this.phase = 0;
+    this.attack = 0;
+    this.heldType = null;
+    this.held = null;
+    this.guard = 0;
+    this.lean = 0;
+    this.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  }
+
+  // Bones carry the armature's scale; undo it so items keep their real size
+  attachToBone(obj, name) {
+    const bone = this.bones[name];
+    if (!bone) { this.root.add(obj); return; }
+    this.model.updateMatrixWorld(true);
+    bone.getWorldScale(_ws);
+    obj.scale.set(1 / _ws.x, 1 / _ws.y, 1 / _ws.z);
+    bone.add(obj);
+  }
+
+  setOutfit(hasCoat) {
+    for (const { m, base } of this.shirtMats) m.color.copy(hasCoat ? new THREE.Color(0x6e5238) : base);
+  }
+
+  setPack(has) { for (const m of this.packMeshes || []) m.visible = has; }
+
+  setHeld(type) {
+    if (type === this.heldType) return;
+    this.heldType = type;
+    if (this.held) this.grip.remove(this.held);
+    this.held = type ? createItemMesh(type) : null;
+    if (this.held) {
+      // Items are modelled pointing up the handle; turn them into the fist
+      this.held.rotation.set(0, 0, -Math.PI / 2);
+      this.held.position.set(0, 0.06, 0.02);
+      this.held.scale.setScalar(1.15);
+      this.grip.add(this.held);
+    }
+    this.setLayer(this.layer ?? 0);
+  }
+
+  setHeadwear(id) {
+    if (id === this.headwearId) return;
+    this.headwearId = id;
+    if (this.headwear) this.hat.remove(this.headwear);
+    this.headwear = id ? createItemMesh(id) : null;
+    if (this.headwear) { this.headwear.position.set(0, 0.2, -0.01); this.headwear.scale.setScalar(0.66); this.hat.add(this.headwear); }
+    this.setLayer(this.layer ?? 0);
+  }
+
+  setLayer(layer) {
+    this.layer = layer;
+    this.root.traverse((o) => o.layers.set(layer));
+  }
+
+  update(dt, state) {
+    const { speed = 0, onGround = true, swimming = false } = state;
+    this.phase += dt * (speed > 0.2 ? 2.2 + speed * 0.95 : 0);
+    const k = 1 - Math.exp(-dt * 8);
+    const holding = !!this.heldType;
+    const moving = speed > 0.25;
+    const run = THREE.MathUtils.clamp((speed - 2.6) / 1.6, 0, 1);
+    const target = {
+      Idle: !moving && !holding ? 1 : 0,
+      Idle_Sword: !moving && holding ? 1 : 0,
+      Walk: moving ? 1 - run : 0,
+      Run: moving ? run : 0,
+    };
+    if (swimming) { target.Idle = 0; target.Idle_Sword = 0; target.Walk = 0; target.Run = 1; }
+    if (!onGround && !swimming) { target.Walk = 0; target.Run = 1; target.Idle = 0; target.Idle_Sword = 0; }
+    const atk = this.attack > 0 ? 1 : 0;
+    for (const n in target) {
+      this.w[n] += (target[n] - this.w[n]) * k;
+      this.act[n]?.setEffectiveWeight(this.w[n] * (1 - atk * 0.9));
+    }
+    if (this.act.Walk) this.act.Walk.timeScale = moving ? THREE.MathUtils.clamp(speed / 1.7, 0.5, 2.2) : 1;
+    if (this.act.Run) this.act.Run.timeScale = swimming ? 0.45 : !onGround ? 0.05 : THREE.MathUtils.clamp(speed / 5, 0.7, 1.6);
+    // The swing is driven by the game's own attack timer
+    const slash = this.act.Sword_Slash;
+    if (slash) {
+      slash.setEffectiveWeight(atk);
+      slash.paused = true;
+      slash.time = THREE.MathUtils.clamp(this.attack, 0, 1) * slash.getClip().duration * 0.85;
+    }
+    this.mixer.update(dt);
+    // Body tilt for swimming and a lean into turns
+    const yaw = state.yaw ?? 0;
+    let dyaw = yaw - (this.lastYaw ?? yaw);
+    dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+    this.lastYaw = yaw;
+    this.lean += ((dt > 0 ? THREE.MathUtils.clamp(-dyaw / dt * 0.04 * Math.min(speed / 3, 1), -0.15, 0.15) : 0) - this.lean) * Math.min(1, dt * 6);
+    this.swimT = (this.swimT || 0) + ((swimming ? 1 : 0) - (this.swimT || 0)) * k;
+    this.model.rotation.set(this.swimT * 1.2, 0, this.lean);
+    this.model.position.y = -this.swimT * 0.9;
+    // Guard and aim raise the weapon arm a little
+    const sh = this.bones['UpperArmR'];
+    if (sh && this.guard > 0 && !(this.attack > 0)) sh.rotation.x -= this.guard * (this.aimPose ? 0.9 : 0.5);
+    if (this.held) {
+      const flame = this.held.getObjectByName('flame');
+      if (flame) { const t = performance.now() * 0.001; flame.scale.setScalar(0.85 + Math.sin(t * 23) * 0.1 + Math.sin(t * 13) * 0.08); }
+    }
   }
 }

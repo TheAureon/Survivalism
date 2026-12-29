@@ -64,6 +64,17 @@ export const PAGES = [
     ],
   },
   {
+    id: 'boat',
+    title: 'Pell’s plan',
+    from: 'Found beside a keel on the beach, in Marlow’s hand',
+    text: () => [
+      'Pell will not wait for a ship. He has laid a keel here on the beach and says he will sail us home himself, north-east to Port Arden.',
+      'He has been out on his raft to the little islands, hiding what we saved from the Wren where the tide cannot take it: the compass on Low Cay, the chart on Gull Rock, pitch on Pinewood Isle, the sail on Seal Skerry, the oars on Driftwood Key.',
+      'Keel, ribs and planks, then the mast and sail, then food and boiled water for the crossing. Dried meat keeps; nothing else will.',
+      'He went out for the last of it in the autumn gales and did not come back. If you have more luck than Pell, finish his boat.',
+    ],
+  },
+  {
     id: 'beacon',
     title: 'Marlow’s last page',
     from: 'Found at the summit',

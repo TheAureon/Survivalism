@@ -47,6 +47,7 @@ export const FEATS = [
   { id: 'streak3', name: 'Routine', desc: 'Finish every task 3 days running.' },
   { id: 'pages', name: 'Marlow\'s Story', desc: 'Find every journal page.' },
   { id: 'rescued', name: 'Landfall', desc: 'Be rescued.' },
+  { id: 'voyage', name: 'Home by Sea', desc: 'Finish Pell\'s boat and sail it home.' },
 ];
 
 // How far along an unfinished feat is: [have, need]

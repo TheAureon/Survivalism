@@ -101,7 +101,9 @@ export class Player {
 
     const groundH = this.groundHeight(this.pos.x, this.pos.z);
     const waterDepth = WATER_LEVEL - groundH;
+    const wasSwimming = this.swimming;
     this.swimming = waterDepth > 1.3 && this.pos.y < WATER_LEVEL - 1.0;
+    if (this.swimming && !wasSwimming) this.onSplash?.(this.vel.y < -4);
 
     const wantSprint = input.down('ShiftLeft') || input.down('ShiftRight');
     this.sprinting = wantSprint && moving && stats.canSprint && !this.swimming && input.down('KeyW') && !this.sleeping && !this.blocking && !this.aiming;

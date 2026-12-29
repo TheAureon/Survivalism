@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import './world/matte.js';
+import { loadModels } from './assets/assets.js';
 import { createTextures } from './world/textures.js';
 import { Terrain, WATER_LEVEL, WORLD_SIZE, TERRAIN_N } from './world/terrain.js';
 import { Environment, DAY_LENGTH } from './world/environment.js';
@@ -13,6 +14,7 @@ import { WorldMap } from './world/map.js';
 import { Decor } from './world/decor.js';
 import { Ambient } from './world/ambient.js';
 import { Islets } from './world/islets.js';
+import { Voyage, STAGES, SPECIAL } from './world/voyage.js';
 import { Flotsam, TIERS } from './world/flotsam.js';
 import { Site, buildGhost } from './world/sites.js';
 import { Snare, DryingRack, Chest, DRY_HOURS, RACK_SLOTS } from './world/camp.js';
@@ -122,6 +124,10 @@ class Game {
     // you come ashore on the beach beside the wreck
     this.lore = new Lore(this.scene, this.terrain, this.veg, SEED + 5, this.terrain.findSpawn(rand));
     this.islets = new Islets(this.scene, this.terrain, this.textures);
+    // Pell's unfinished boat up the beach, and Marlow's note about it
+    this.voyage = new Voyage(this.scene, this.terrain, this.lore);
+    this.lore.clear(this.voyage.x, this.voyage.z, 5);
+    this.lore.placeNote('boat', this.voyage.notePos.x, this.voyage.notePos.z, 'stone');
     this.flotsam = new Flotsam(this.scene, this.terrain);
     this.fish = new Fish(this.scene, this.terrain);
     this.map = new WorldMap(this.terrain);
@@ -184,7 +190,8 @@ class Game {
     this.weather.onChange = (st) => this.ui.log(`The weather turns: ${st.name.toLowerCase()}`);
     this.weather.onForecast = (text) => { if (this.started) this.ui.log(text); };
 
-    this.player.onStep = (surface, running) => this.sound.step(surface, running);
+    this.player.onSplash = (big) => this.sound.splash?.(big);
+    this.player.onStep = (surface, running) => this.sound.step(surface === 'ground' ? this.groundSurface() : surface, running);
     this.player.onScrape = () => { this.sound.thud(); this.juice.shake(0.12); };
     this.veg.onTreeLand = (o) => {
       const d = Math.hypot(o.x - this.player.pos.x, o.z - this.player.pos.z);
@@ -531,7 +538,7 @@ class Game {
     this.beacon.fuel = 0;
     this.beacon.charMat.emissiveIntensity = 0;
     this.campfires.push(this.beacon);
-    this.ui.journal = () => ({ found: this.journal, total: PAGES.length, objective: this.objective() });
+    this.ui.journal = () => ({ found: this.journal, total: PAGES.length, objective: [this.objective(), this.boatLine()].filter(Boolean).join('  ·  ') });
   }
 
   // Where the story points you next, for the compass marker
@@ -546,6 +553,15 @@ class Game {
     }
     if (this.journal.includes('log')) return L.camp;
     return null;
+  }
+
+  // The second way home, once Pell's plan has been read
+  boatLine() {
+    const V = this.voyage;
+    if (!V || this.rescued || !this.journal.includes('boat')) return '';
+    if (V.ready) return 'Pell\'s boat is ready. Launch her on a fair day.';
+    const parts = this.islets.caches.filter((c) => c.part && c.partTaken).length;
+    return `Pell's boat: ${V.current.name} (stage ${V.stage + 1}/${STAGES.length}). Parts found on the islands: ${parts}/5.`;
   }
 
   objective() {
@@ -570,6 +586,7 @@ class Game {
   openJournal(id) {
     const open = !this.ui.journalOpen || id;
     this.ui.toggleJournal(!!open, id, (pid) => this.lore.pageText(pid));
+    this.sound.book?.(!!open);
     this.input.enabled = !open;
     if (open) this.input.unlock();
     else {
@@ -586,7 +603,8 @@ class Game {
     marks.push({ x: L.camp.x, z: L.camp.z, type: 'shelter', label: "Marlow's camp" });
     marks.push({ x: this.beacon.x, z: this.beacon.z, type: 'beacon', label: 'Beacon', lit: this.beacon.lit });
     for (const n of L.notes) if (['water', 'wolves', 'cold'].includes(n.id)) marks.push({ x: n.x, z: n.z, type: 'cairn' });
-    for (const c of this.islets.caches) if (!c.looted) marks.push({ x: c.x, z: c.z, type: 'chest' });
+    for (const c of this.islets.caches) if (!c.looted || (c.part && !c.partTaken && this.journal.includes('boat'))) marks.push({ x: c.x, z: c.z, type: 'chest' });
+    marks.push({ x: this.voyage.x, z: this.voyage.z, type: 'raft', label: 'Pell\'s boat', always: true });
     for (const f of this.campfires) marks.push({ x: f.x, z: f.z, type: 'fire', lit: f.lit });
     for (const sh of this.shelters) marks.push({ x: sh.x, z: sh.z, type: 'shelter' });
     for (const r of this.rafts) marks.push({ x: r.x, z: r.z, type: 'raft', always: true });
@@ -598,6 +616,7 @@ class Game {
   openMap(open) {
     if (open && (this.sleeping || !this.stats.alive)) return;
     this.ui.toggleMap(open);
+    this.sound.page?.();
     if (open) {
       const p = this.player;
       this.map.timer = 0;
@@ -651,7 +670,15 @@ class Game {
     const got = this.islets.loot(c);
     for (const [id, n] of got) this.gain(id, n);
     this.sound.pickup();
-    this.ui.log(`${c.text} ${got.map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`).join(', ')}.`);
+    const part = got.find(([id]) => ITEMS[id].quest);
+    const plain = got.filter(([id]) => !ITEMS[id].quest);
+    if (plain.length) this.ui.log(`${c.text} ${plain.map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`).join(', ')}.`);
+    if (part) {
+      const n = this.islets.caches.filter((k) => k.part && k.partTaken).length;
+      this.ui.notice(`Under a false bottom, wrapped in oilskin: ${ITEMS[part[0]].name}. One of Pell's caches (${n}/5).`);
+      this.sound.goal();
+      if (!this.journal.includes('boat')) this.ui.log('Someone hid this here on purpose. There may be more on the other islands.');
+    }
     this.chron.event?.('cache', c.name);
   }
 
@@ -814,10 +841,13 @@ class Game {
     document.getElementById('loadsave').classList.toggle('hidden', !d);
   }
 
-  showEnding() {
+  showEnding(how = 'beacon') {
     const days = this.env.day;
-    document.getElementById('ending-text').textContent =
-      `A fishing boat out of Port Arden saw the fire on the summit and stood off the reef until dawn. You were on the island for ${days} day${days === 1 ? '' : 's'}. Marlow's journal goes home with you.`;
+    document.getElementById('ending-text').textContent = how === 'boat'
+      ? `Six days north-east on Pell's chart, with the last of the water gone, you raised the lights of Port Arden. You were on the island for ${days} day${days === 1 ? '' : 's'}. You finished what Pell began, and Marlow's journal goes home with you.`
+      : `A fishing boat out of Port Arden saw the fire on the summit and stood off the reef until dawn. You were on the island for ${days} day${days === 1 ? '' : 's'}. Marlow's journal goes home with you.`;
+    const eb = document.querySelector('#ending .eyebrow');
+    if (eb) eb.textContent = how === 'boat' ? 'Home by sea' : 'Rescued';
     document.getElementById('ending').classList.remove('gone');
     this.ended = true;
     this.running = false;
@@ -907,6 +937,91 @@ class Game {
     return true;
   }
 
+  // ---------- Pell's boat ----------
+  partName(k) { return SPECIAL[k]?.name || ITEMS[k].name; }
+
+  // How much of a provision the player can hand over
+  voyageAvail(k) {
+    if (k === 'food') return SPECIAL.food.ids.reduce((a, id) => a + this.have(id), 0);
+    if (k === 'water') return [...this.inv.all()].filter((i) => i.id === 'waterskin' && i.boiled).reduce((a, i) => a + (i.water || 0), 0);
+    return this.have(k);
+  }
+
+  voyagePrompt() {
+    const V = this.voyage;
+    if (V.ready) {
+      return ['[E] Launch Pell\'s boat for Port Arden', () => this.launchVoyage()];
+    }
+    const st = V.current, miss = V.missing();
+    if (miss.length) {
+      const canAdd = miss.some(([k]) => this.voyageAvail(k) > 0);
+      return [`Pell's boat: ${st.name} (stage ${V.stage + 1}/${STAGES.length}) — needs ${miss.map(([k, n]) => `${n} ${this.partName(k)}`).join(', ')}` + (canAdd ? '   [E] Add' : ''), () => this.deliverVoyage()];
+    }
+    const tools = st.tools.filter((t) => !this.findTool(t));
+    if (tools.length) return [`Pell's boat: you need a ${ITEMS[tools[0]].name} to ${st.name.toLowerCase()}`, null];
+    return [`[E] ${st.name} (${fmtMinutes(st.time * this.workFactor())})`, () => this.startJob({ kind: 'voyage', total: st.time * this.workFactor(), label: st.name })];
+  }
+
+  deliverVoyage() {
+    const V = this.voyage;
+    let moved = 0;
+    for (const [k, n] of V.missing()) {
+      let k2 = Math.min(n, this.voyageAvail(k));
+      if (!k2) continue;
+      moved += k2;
+      V.have[k] = (V.have[k] || 0) + k2;
+      if (k === 'food') {
+        for (const id of SPECIAL.food.ids) { const t = Math.min(k2, this.have(id)); if (t) { this.consumeMaterial(id, t); k2 -= t; } }
+      } else if (k === 'water') {
+        for (const it of [...this.inv.all()]) {
+          if (k2 <= 0) break;
+          if (it.id !== 'waterskin' || !it.boiled || !it.water) continue;
+          const t = Math.min(k2, it.water); it.water -= t; k2 -= t;
+        }
+        this.inv.changed();
+      } else this.consumeMaterial(k, k2);
+    }
+    if (moved) { this.sound.craft(); this.ui.log(V.missing().length ? `Stowed. Still needed: ${V.missing().map(([k, n]) => `${n} ${this.partName(k)}`).join(', ')}.` : `Everything for "${V.current.name}" is here. [E] to start work.`); }
+    else this.hint('voyage', `Still needed: ${V.missing().map(([k, n]) => `${n} ${this.partName(k)}`).join(', ')}.`);
+  }
+
+  finishVoyageStage() {
+    const st = this.voyage.current;
+    if (!st) return;
+    for (const t of st.tools) this.wearItem(this.findTool(t), Math.max(1, Math.round(st.time / 30)));
+    this.voyage.finishStage();
+    this.skill += (1 - this.skill) * 0.05;
+    this.sound.craft();
+    this.sound.goal();
+    this.juice.burst(new THREE.Vector3(this.voyage.x, this.voyage.y + 0.8, this.voyage.z), 'dust', 24, { speed: 2.5, up: 1.4, size: 0.12, life: 1.3, gravity: 2, spread: 2.5 });
+    this.ui.notice(`Pell's boat, stage ${this.voyage.stage}/${STAGES.length}: ${st.done}`);
+    this.chron.event?.('build', 'boat_stage');
+  }
+
+  launchVoyage() {
+    const W = this.weather;
+    if (this.env.daylight < 0.35) return this.hint('launch', 'You would not find the passage through the reef in the dark. Wait for daylight.', 4);
+    if (W.rain > 0.4 || W.wind > 11 || W.state === 'storm' || W.state === 'thunderstorm') return this.hint('launch', 'Not in this weather. Wait for a fair, steady wind.', 4);
+    this.voyage.launched = true;
+    this.ui.log('You push her down the sand and into the surf, scramble aboard, and let the wind fill the sail.');
+    this.chron.rescued(this.env.day);
+    this.chron.feat?.('voyage');
+    this.rescued = true;
+    setTimeout(() => { if (this.stats.alive) this.showEnding('boat'); }, 4000);
+  }
+
+  // What the feet land on, for footstep sounds
+  groundSurface() {
+    const p = this.player.pos, T = this.terrain;
+    if (this.player.onRaft || this.rafts?.some?.((r) => r.riding)) return 'wood';
+    const h = T.heightAt(p.x, p.z);
+    if (h < WATER_LEVEL + 2.6) return 'sand';
+    if (h > 150 || (this.terrain.snowAt?.(p.x, p.z) ?? 0) > 0.5) return 'snow';
+    const sl = Math.hypot(T.heightAt(p.x + 1, p.z) - T.heightAt(p.x - 1, p.z), T.heightAt(p.x, p.z + 1) - T.heightAt(p.x, p.z - 1)) / 2;
+    if (h > 90 || sl > 0.75) return 'rock';
+    return 'grass';
+  }
+
   // Throttled log so repeated failures do not spam
   hint(key, text, every = 3) {
     const now = performance.now() / 1000;
@@ -921,6 +1036,7 @@ class Game {
 
   updateOutfit() {
     this.player.character.setHeadwear(this.inv.equip.head?.id || null);
+    this.player.character.setPack?.(!!this.inv.equip.back);
     const has = this.inv.equip.body?.id === 'fur_coat';
     if (has !== this.hasCoat) {
       this.hasCoat = has;
@@ -1093,7 +1209,7 @@ class Game {
     if (goal) {
       const p = this.goals.progress(this, goal);
       this.ui.setGoal('First steps', `${goal.text}${p.of ? ` (${p.n}/${p.of})` : ''}`, goal.tip);
-    } else this.ui.setGoal('Objective', this.objective(), '');
+    } else this.ui.setGoal('Objective', this.objective(), this.boatLine());
     this.ui.playerPos = this.player.pos;
     this.ui.objective = this.objectiveTarget();
   }
@@ -1342,6 +1458,7 @@ class Game {
     if (c.kind === 'craft') this.finishCraft(c);
     else if (c.kind === 'butcher') this.finishButcher(c);
     else if (c.kind === 'build') this.finishBuild(c);
+    else if (c.kind === 'voyage') this.finishVoyageStage();
     else if (c.kind === 'ignite') this.finishIgnite(c);
     else if (c.kind === 'repair') this.finishRepair(c.item);
     else this.finishDismantle(c);
@@ -1619,6 +1736,8 @@ class Game {
       const age = carcass.deadHours > 20 ? ', rotting' : carcass.deadHours > 10 ? ', going off' : '';
       prompt = `[E] Butcher the ${carcass.kind}${age}`;
       action = () => this.startButcher(carcass);
+    } else if (this.voyage.near(p) && !this.voyage.launched && !this.player.swimming) {
+      [prompt, action] = this.voyagePrompt();
     } else if (this.siteNear()) {
       const site = this.siteNear();
       const name = ITEMS[site.kind].name;
@@ -2558,10 +2677,10 @@ class Game {
       const d = Math.hypot(e.a.pos.x - p.x, e.a.pos.z - p.z);
       if (e.type === 'bite') this.resolveBite(e.a);
       else if (e.type === 'growl') {
-        this.sound.growl();
+        this.sound.growl(e.a.kind);
         if (d < 6) this.hint(e.a.kind === 'boar' ? 'boarcharge' : 'growl', e.a.kind === 'boar' ? 'The boar lowers its head to charge. Block [RMB], brace a spear, or sidestep!' : 'The wolf crouches to lunge. Block [RMB] or get out of the way!', 6);
       } else if (e.type === 'grunt') {
-        this.sound.growl();
+        this.sound.growl('boar');
         if (d < 30) this.hint('boar', 'A wild boar! It will charge if you crowd it. Back away, or stand ready.', 4);
       }
       else if (e.type === 'died' && e.a.lastHitByPlayer != null && d < 80) this.ui.log(`The wounded ${e.a.kind} has collapsed somewhere nearby.`);
@@ -2765,8 +2884,9 @@ class Game {
 }
 
 // Let the loading text paint before the heavy world generation
-requestAnimationFrame(() => setTimeout(() => {
+requestAnimationFrame(() => setTimeout(async () => {
   try {
+    await loadModels();
     window.game = new Game();
   } catch (e) {
     document.getElementById('loading').textContent = 'Failed to start: ' + e.message;

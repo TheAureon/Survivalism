@@ -3,6 +3,35 @@
 import * as THREE from 'three';
 import { HALF, WATER_LEVEL } from '../world/terrain.js';
 import { mulberry32 } from '../noise.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { MODELS } from '../assets/assets.js';
+
+// Deer (doe or stag) and wolves use the CC0 animated models by Quaternius.
+// Sizes: the model is scaled so its body matches the hit zones below.
+const MODEL_FOR = { deer: (r) => (r() < 0.4 ? 'stag' : 'deer'), wolf: () => 'wolf' };
+const MODEL_SCALE = { deer: 0.33, stag: 0.31, wolf: 0.37 };
+function buildModelRig(kind, rand) {
+  const name = MODEL_FOR[kind](rand);
+  const src = MODELS[name];
+  const sp = SPECIES[kind];
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const model = cloneSkinned(src.scene);
+  model.scale.setScalar(MODEL_SCALE[name] / sp.scale);
+  body.add(model);
+  model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  for (const [n, c] of Object.entries(src.clips)) actions[n] = mixer.clipAction(c);
+  for (const n of ['Death', 'Attack', 'Attack_Headbutt', 'Idle_HitReact_Left', 'Idle_HitReact_Right', 'Jump_toIdle', 'Jump_ToIdle']) {
+    if (actions[n]) { actions[n].setLoop(THREE.LoopOnce); actions[n].clampWhenFinished = true; }
+  }
+  const sc = sp.scale * (0.9 + rand() * 0.2);
+  root.scale.setScalar(sc);
+  return { root, body, model, mixer, actions, cur: null, scale: sc, isModel: true, name };
+}
+
 
 const SPECIES = {
   deer: {
@@ -207,7 +236,7 @@ export class Animal {
   constructor(kind, rand, x, z) {
     this.kind = kind;
     this.sp = SPECIES[kind];
-    this.rig = buildQuadruped(kind, rand);
+    this.rig = MODEL_FOR[kind] && MODELS.deer ? buildModelRig(kind, rand) : buildQuadruped(kind, rand);
     this.root = this.rig.root;
     this.pos = new THREE.Vector3(x, 0, z);
     this.heading = rand() * Math.PI * 2;
@@ -333,6 +362,12 @@ export class Wildlife {
       if (!a.alive) {
         a.deadHours += gh;
         a.speed = 0;
+        if (a.rig.isModel) {
+          this.playClip(a, 'Death', 0.15);
+          a.root.position.y = a.pos.y;
+          if (a.root.visible) a.rig.mixer.update(dt);
+          continue;
+        }
         a.root.rotation.z += (Math.PI / 2 - a.root.rotation.z) * Math.min(1, dt * 6);
         a.root.position.y = a.pos.y + 0.15;
         continue;
@@ -475,8 +510,52 @@ export class Wildlife {
     }
   }
 
+  // Cross-fade a model animal to one clip
+  playClip(a, name, fade = 0.3, timeScale = 1) {
+    const r = a.rig;
+    const act = r.actions[name] || r.actions.Idle;
+    act.timeScale = timeScale;
+    if (r.cur === act) return;
+    act.reset().setEffectiveWeight(1).play();
+    if (r.cur) r.cur.crossFadeTo(act, fade, false);
+    r.cur = act;
+  }
+
+  animateModel(a, dt) {
+    const r = a.rig;
+    a.root.position.copy(a.pos);
+    let d = a.heading - a.root.rotation.y;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    a.root.rotation.y += d * Math.min(1, dt * 6);
+    const ahead = this.terrain.heightAt(a.pos.x + Math.sin(a.heading) * 0.6, a.pos.z + Math.cos(a.heading) * 0.6);
+    const behind = this.terrain.heightAt(a.pos.x - Math.sin(a.heading) * 0.6, a.pos.z - Math.cos(a.heading) * 0.6);
+    r.body.rotation.x = -Math.atan2(ahead - behind, 1.2) * 0.8;
+    const sp = a.sp, s = r.scale;
+    // A fresh hit plays a flinch; a wolf's lunge plays its attack
+    if (a.hurtFlash > 0.15 && !a.flinching) { a.flinching = 0.45; a.flinchSide = Math.random() < 0.5 ? 'Idle_HitReact_Left' : 'Idle_HitReact_Right'; }
+    if (a.hurtFlash > 0) a.hurtFlash -= dt;
+    if (a.flinching > 0) a.flinching -= dt; else a.flinching = 0;
+    let clip, ts = 1;
+    if (a.lunge > 0) { a.lunge -= dt; clip = r.actions.Attack ? 'Attack' : 'Attack_Headbutt'; ts = 1.4; }
+    else if (a.flinching > 0 && a.speed < sp.walk * 2) clip = a.flinchSide;
+    else if (a.speed > sp.walk * 1.8) { clip = 'Gallop'; ts = THREE.MathUtils.clamp(a.speed / (sp.run * 0.75), 0.6, 1.6); }
+    else if (a.speed > 0.15) { clip = 'Walk'; ts = THREE.MathUtils.clamp(a.speed / (sp.walk * 1.1) / s, 0.5, 2); }
+    else if (a.windup > 0) clip = r.actions.Idle_2_HeadLow ? 'Idle_2_HeadLow' : 'Idle_Headlow';
+    else if (a.state === 'idle') {
+      // Grazing and looking about, changing every few seconds
+      a.idlePick = (a.idlePick ?? 0) - dt;
+      if (a.idlePick <= 0) { a.idlePick = 4 + Math.random() * 6; const r2 = Math.random(); a.idleClip = r2 < 0.45 ? 'Eating' : r2 < 0.7 ? 'Idle_2' : 'Idle'; }
+      clip = a.idleClip || 'Idle';
+    } else clip = 'Idle';
+    this.playClip(a, clip, clip === 'Attack' ? 0.1 : 0.3, ts);
+    if (a.root.visible) r.mixer.update(dt);
+    if (a.stagger > 0) r.body.rotation.z = Math.sin(a.stagger * 30) * 0.08;
+    else r.body.rotation.z = 0;
+  }
+
   animate(a, dt) {
     const r = a.rig;
+    if (r.isModel) { this.animateModel(a, dt); return; }
     a.root.position.copy(a.pos);
     let d = a.heading - a.root.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));

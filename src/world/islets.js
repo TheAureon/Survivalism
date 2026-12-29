@@ -2,6 +2,8 @@
 // and a note the first time the player sets foot there.
 import * as THREE from 'three';
 import { WATER_LEVEL } from './terrain.js';
+import { PART_ISLAND } from './voyage.js';
+const PART_OF = Object.fromEntries(Object.entries(PART_ISLAND).map(([id, isl]) => [isl, id]));
 
 // What each island's chest holds
 const LOOT = {
@@ -42,7 +44,7 @@ export class Islets {
       g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
       this.group.add(g);
       const L = LOOT[o.name] || { text: 'A washed-up chest:', items: [['cordage', 2]] };
-      this.caches.push({ name: o.name, x: spot.x, y: spot.y, z: spot.z, mesh: g, lid, looted: false, ...L });
+      this.caches.push({ name: o.name, x: spot.x, y: spot.y, z: spot.z, mesh: g, lid, looted: false, part: PART_OF[o.name] || null, partTaken: false, ...L });
     }
   }
 
@@ -68,14 +70,18 @@ export class Islets {
   }
 
   cacheNear(p) {
-    return this.caches.find((c) => !c.looted && Math.hypot(c.x - p.x, c.z - p.z) < 2.2) || null;
+    return this.caches.find((c) => (!c.looted || (c.part && !c.partTaken)) && Math.hypot(c.x - p.x, c.z - p.z) < 2.2) || null;
   }
 
+  // Returns what is found: the chest's supplies the first time, and the
+  // boat part hidden under them (also for chests opened in older saves)
   loot(c) {
+    const got = c.looted ? [] : [...c.items];
     c.looted = true;
+    if (c.part && !c.partTaken) { c.partTaken = true; got.push([c.part, 1]); }
     c.lid.rotation.x = -1.2;
     c.lid.position.set(0, 0.5, 0.2);
-    return c.items;
+    return got;
   }
 
   // The named island underfoot that hasn't been visited yet, if any
@@ -87,12 +93,15 @@ export class Islets {
   }
 
   serialize() {
-    return { visited: [...this.visited], looted: this.caches.filter((c) => c.looted).map((c) => c.name) };
+    return { visited: [...this.visited], looted: this.caches.filter((c) => c.looted).map((c) => c.name), parts: this.caches.filter((c) => c.partTaken).map((c) => c.name) };
   }
 
   restore(d) {
     if (!d) return;
     this.visited = new Set(d.visited || []);
-    for (const c of this.caches) if (d.looted?.includes(c.name) && !c.looted) this.loot(c);
+    for (const c of this.caches) {
+      if (d.looted?.includes(c.name) && !c.looted) { c.looted = true; c.lid.rotation.x = -1.2; c.lid.position.set(0, 0.5, 0.2); }
+      if (d.parts?.includes(c.name)) c.partTaken = true;
+    }
   }
 }

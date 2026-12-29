@@ -384,6 +384,54 @@ export function createItemMesh(type) {
     case 'snare': g.add(buildSnare()); break;
     case 'drying_rack': g.add(buildRack()); break;
     case 'chest': g.add(buildChest()); break;
+    // Parts for Pell's boat
+    case 'compass': {
+      const brass = new THREE.MeshStandardMaterial({ color: 0xb08a3e, roughness: 0.4, metalness: 0.7 });
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, 0.13), wood);
+      box.position.y = 0.025;
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16), brass);
+      bowl.position.y = 0.06;
+      const face = new THREE.Mesh(new THREE.CircleGeometry(0.045, 16), clothMat);
+      face.rotation.x = -Math.PI / 2; face.position.y = 0.076;
+      const needle = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.004, 0.07), new THREE.MeshStandardMaterial({ color: 0x9a1b1b }));
+      needle.position.y = 0.079; needle.rotation.y = 0.5;
+      g.add(box, bowl, face, needle);
+      break;
+    }
+    case 'sea_chart': {
+      const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.42, 10), clothMat);
+      roll.position.y = 0.21;
+      g.add(roll);
+      for (const y of [0.1, 0.32]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.037, 0.006, 4, 10), cordMat); t.rotation.x = Math.PI / 2; t.position.y = y; g.add(t); }
+      break;
+    }
+    case 'pitch': {
+      const clay = new THREE.MeshStandardMaterial({ color: 0x8c5a3a, roughness: 0.9 });
+      const pts = [[0, 0], [0.07, 0], [0.1, 0.05], [0.1, 0.12], [0.07, 0.17], [0.06, 0.19], [0.07, 0.2]].map(([x, y]) => new THREE.Vector2(x, y));
+      const pot = new THREE.Mesh(new THREE.LatheGeometry(pts, 12), clay);
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.015, 12), new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.3 }));
+      lid.position.y = 0.19;
+      g.add(pot, lid);
+      break;
+    }
+    case 'sailcloth': {
+      const fold = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 0.3), clothMat);
+      fold.position.y = 0.07;
+      g.add(fold);
+      for (const x of [-0.12, 0.12]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.15, 0.31), cordMat); t.position.set(x, 0.07, 0); g.add(t); }
+      break;
+    }
+    case 'oars': {
+      for (const x of [-0.05, 0.05]) {
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 1.3, 7), handleMat);
+        shaft.position.set(x, 0.65, 0);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.018), handleMat);
+        blade.position.set(x, 1.45, 0);
+        g.add(shaft, blade);
+      }
+      g.add(lashing(0.4, 0.07, 3, 0.04));
+      break;
+    }
     default:
       break;
   }
