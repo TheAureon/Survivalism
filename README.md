@@ -276,3 +276,27 @@ src/
     animals.js         deer and wolf models and AI
     tools.js           held item meshes
 ```
+
+## The long way home: Pell's boat
+A second ending, harder than the beacon. Up the landing beach lies a keel
+that Pell, Marlow's shipmate, laid before he was lost. His plan is the
+journal page beside it.
+- **Parts:** one in each outer island's chest, under the supplies: the
+  compass (Low Cay), sea chart (Gull Rock), pitch (Pinewood Isle),
+  sailcloth (Seal Skerry) and oars (Driftwood Key). Chests opened in older
+  saves still give up their part.
+- **Stages:** lay the keel, rib and plank the hull, step the mast and rig
+  the sail, then provision her with 4 dried food and 6 portions of boiled
+  water. Bring the materials to the boat and press E to add them and work.
+- **Launch:** in daylight, out of rain and strong wind. The objective box,
+  journal and map track your progress.
+
+## Credits
+All third-party art and sound is CC0 (public domain), with the licence
+text in `src/assets/CC0-1.0.txt`.
+- **Models:** the Adventurer character and the deer, stag and wolf by
+  Quaternius (quaternius.com), as packaged in the npm package
+  `@netforge/asset-library-files`.
+- **Sounds:** recordings from the CC0 collections in the npm package
+  `game-sound-effects` (Kenney and other CC0 sources). Which file each
+  sound came from is listed in `src/assets/sounds/SOURCES.txt`.

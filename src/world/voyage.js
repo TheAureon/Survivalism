@@ -41,8 +41,22 @@ export class Voyage {
     this.terrain = terrain;
     const L = lore;
     // Up the beach from the landing, on dry sand, bow to the sea
-    let x = L.landing.x - L.along.x * 9 - L.seaward.x * 1, z = L.landing.z - L.along.z * 9 - L.seaward.z * 1;
-    for (let i = 0; i < 12 && terrain.heightAt(x, z) < WATER_LEVEL + 0.8; i++) { x -= L.seaward.x; z -= L.seaward.z; }
+    // Walk along the beach from the landing and, at each step, up and down
+    // the slope, for sand just above the tide line
+    let x = L.landing.x, z = L.landing.z, best = Infinity;
+    for (const side of [-1, 1]) {
+      for (let a = 7; a <= 24; a += 1) {
+        for (let d = -10; d <= 10; d += 0.5) {
+          const px = L.landing.x + L.along.x * a * side + L.seaward.x * d;
+          const pz = L.landing.z + L.along.z * a * side + L.seaward.z * d;
+          const h = terrain.heightAt(px, pz);
+          if (h < WATER_LEVEL + 0.35 || h > WATER_LEVEL + 1.1) continue;
+          const score = Math.abs(a - 9) + (side > 0 ? 3 : 0) + Math.abs(h - WATER_LEVEL - 0.65) * 4;
+          if (score < best) { best = score; x = px; z = pz; }
+          break;
+        }
+      }
+    }
     this.x = x; this.z = z; this.y = terrain.heightAt(x, z);
     this.yaw = Math.atan2(L.seaward.x, L.seaward.z);
     this.notePos = { x: x - L.along.x * 2.6 - L.seaward.x * 1.4, z: z - L.along.z * 2.6 - L.seaward.z * 1.4 };

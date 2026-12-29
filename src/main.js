@@ -1000,6 +1000,7 @@ class Game {
 
   launchVoyage() {
     const W = this.weather;
+    if (!this.voyage.ready || this.voyage.launched) return;
     if (this.env.daylight < 0.35) return this.hint('launch', 'You would not find the passage through the reef in the dark. Wait for daylight.', 4);
     if (W.rain > 0.4 || W.wind > 11 || W.state === 'storm' || W.state === 'thunderstorm') return this.hint('launch', 'Not in this weather. Wait for a fair, steady wind.', 4);
     this.voyage.launched = true;
