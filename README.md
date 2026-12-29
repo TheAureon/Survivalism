@@ -294,7 +294,7 @@ journal page beside it.
 ## Credits
 All third-party art and sound is CC0 (public domain), with the licence
 text in `src/assets/CC0-1.0.txt`.
-- **Models:** the Adventurer character and the deer, stag and wolf by
+- **Models:** the Adventurer character, the deer, stag and wolf, and the chest by
   Quaternius (quaternius.com), as packaged in the npm package
   `@netforge/asset-library-files`.
 - **Sounds:** recordings from the CC0 collections in the npm package

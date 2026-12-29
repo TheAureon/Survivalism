@@ -2,6 +2,7 @@
 // a drying rack that turns raw meat and fish into food that keeps, and a
 // storage chest.
 import * as THREE from 'three';
+import { chestModel } from '../assets/assets.js';
 import { Container, serializeItem, restoreItem } from '../items.js';
 
 const wood = new THREE.MeshStandardMaterial({ color: 0x6e4b2c, roughness: 0.9, flatShading: true });
@@ -72,6 +73,8 @@ export function buildRack() {
 }
 
 export function buildChest() {
+  const model = chestModel();
+  if (model) return model;
   const g = new THREE.Group();
   const W = 0.9, D = 0.55, H = 0.5;
   // Plank sides

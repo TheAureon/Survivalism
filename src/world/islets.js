@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { WATER_LEVEL } from './terrain.js';
 import { PART_ISLAND } from './voyage.js';
+import { buildChest } from './camp.js';
 const PART_OF = Object.fromEntries(Object.entries(PART_ISLAND).map(([id, isl]) => [isl, id]));
 
 // What each island's chest holds
@@ -21,24 +22,15 @@ export class Islets {
     scene.add(this.group);
     this.visited = new Set();
     this.caches = [];
-    const wood = new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.9 });
-    const band = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 0.6, metalness: 0.4 });
     for (const o of terrain.islets) {
       const spot = this.beachSpot(o);
       if (!spot) continue;
+      // Half sunk in the sand, tilted where the sea left it
       const g = new THREE.Group();
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.55), wood);
-      box.position.y = 0.2;
-      g.add(box);
-      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.275, 0.275, 0.9, 10, 1, false, 0, Math.PI), wood);
-      lid.rotation.z = Math.PI / 2;
-      lid.position.y = 0.45;
-      g.add(lid);
-      for (const x of [-0.3, 0.3]) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.52, 0.57), band);
-        b.position.set(x, 0.22, 0);
-        g.add(b);
-      }
+      const chest = buildChest();
+      chest.position.y = -0.08;
+      g.add(chest);
+      const lid = chest.userData.lid;
       g.position.set(spot.x, spot.y, spot.z);
       g.rotation.set(0.12, spot.yaw, -0.08);
       g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
@@ -80,7 +72,6 @@ export class Islets {
     c.looted = true;
     if (c.part && !c.partTaken) { c.partTaken = true; got.push([c.part, 1]); }
     c.lid.rotation.x = -1.2;
-    c.lid.position.set(0, 0.5, 0.2);
     return got;
   }
 
@@ -100,7 +91,7 @@ export class Islets {
     if (!d) return;
     this.visited = new Set(d.visited || []);
     for (const c of this.caches) {
-      if (d.looted?.includes(c.name) && !c.looted) { c.looted = true; c.lid.rotation.x = -1.2; c.lid.position.set(0, 0.5, 0.2); }
+      if (d.looted?.includes(c.name) && !c.looted) { c.looted = true; c.lid.rotation.x = -1.2; }
       if (d.parts?.includes(c.name)) c.partTaken = true;
     }
   }
