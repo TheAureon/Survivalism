@@ -1,6 +1,7 @@
 // Trees, bushes, rocks and ground pickups as instanced meshes, plus a spatial
 // index used for collisions and interaction.
 import * as THREE from 'three';
+import { propGeometry } from '../assets/assets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, SimplexNoise, smoothstep } from '../noise.js';
 import { HALF, WORLD_SIZE } from './terrain.js';
@@ -308,19 +309,27 @@ export class Vegetation {
     this.makeKind('birch', birchGeometry(rand), [birchBark, leaves2], candidates.birch, {
       vary: [0.04, 0.12], scale: () => 0.8 + rand() * 0.4, radius: 0.3, hp: 5, resource: 'wood', amount: 2, sink: 0.3, shadow: true, contact: 1.7,
     });
-    const rockGeos = [0, 1, 2].map(() => rockGeometry(rand, noise));
+    // Mossy boulders (Quaternius, CC0), with the procedural ones as fallback
+    const rockProps = ['rock1', 'rock2', 'rock3'].map((n) => propGeometry(n, 2.0, { yScale: 0.7 }));
+    const rockGeos = [0, 1, 2].map((i) => rockProps[i]?.geo || rockGeometry(rand, noise));
+    const rockMats = rockProps.map((r) => r?.mats || rockMat);
     const rockLists = [[], [], []];
     candidates.rock.forEach((c, i) => rockLists[i % 3].push(c));
-    rockGeos.forEach((g, i) => this.makeKind('rock', g, rockMat, rockLists[i], {
+    rockGeos.forEach((g, i) => this.makeKind('rock', g, rockMats[i], rockLists[i], {
       vary: [0.01, 0.12], scale: () => 0.6 + Math.pow(rand(), 3) * 2.6, radius: 1, hp: 8, resource: 'stone', amount: 2, sink: 0.15, shadow: true, radiusFromScale: true, contact: 1.5,
     }));
-    this.makeKind('bush', bushGeometry(rand), bushMat, candidates.bush, {
+    // A leafy bush (Quaternius, CC0) without its flowers, so the berries read
+    const bushProp = propGeometry('bush', 1.55, { keep: (m) => !/Flower/i.test(m.material.name) });
+    if (bushProp) { addWind(bushProp.mats, 0.02, this.time); bushProp.mats.color.setRGB(0.7, 0.74, 0.58); }
+    this.makeKind('bush', bushProp?.geo || bushGeometry(rand), bushProp?.mats || bushMat, candidates.bush, {
       vary: [0.04, 0.14], scale: () => 0.8 + rand() * 0.6, radius: 0, hp: 3, resource: 'fiber', amount: 1, sink: 0.1, shadow: true, contact: 1.4,
     });
     // Berries share placement with the first ~60% of bushes
     const bushes = this.objects.filter((o) => o.kind === 'bush');
     const berryBushes = bushes.filter(() => rand() < 0.6);
-    this.instanced(berriesGeometry(rand), berryMat, berryBushes, true, (b, mesh, i) => {
+    const berryGeo = berriesGeometry(rand);
+    if (bushProp) berryGeo.scale(1.12, 1.1, 1.12);
+    this.instanced(berryGeo, berryMat, berryBushes, true, (b, mesh, i) => {
       b.berries = { mesh, index: i, ready: true, regrow: 0 };
       return b.matrix;
     });
@@ -347,9 +356,10 @@ export class Vegetation {
     this.makeKind('stick', stickGeo, bark, candidates.stick, {
       scale: () => 0.8 + rand() * 0.4, radius: 0, hp: 0, resource: 'wood', amount: 1, sink: 0, pickup: true,
     });
-    const pebble = rockGeometry(rand, noise, 0);
-    pebble.scale(0.18, 0.18, 0.18);
-    this.makeKind('stone', pebble, rockMat, candidates.stone, {
+    const pebbleProp = propGeometry('pebble1', 0.34, { yScale: 1.4 });
+    let pebble = pebbleProp?.geo;
+    if (!pebble) { pebble = rockGeometry(rand, noise, 0); pebble.scale(0.18, 0.18, 0.18); }
+    this.makeKind('stone', pebble, pebbleProp?.mats || rockMat, candidates.stone, {
       scale: () => 0.8 + rand() * 0.5, radius: 0, hp: 0, resource: 'stone', amount: 1, sink: 0.02, pickup: true,
     });
 

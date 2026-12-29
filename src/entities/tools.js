@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { buildSnare, buildRack, buildChest } from '../world/camp.js';
 import { branch, knapped, lashing, handleMat, barkMat, flintMat, stoneMat, cordMat } from './craft.js';
+import { propGeometry } from '../assets/assets.js';
 
 const wood = new THREE.MeshStandardMaterial({ color: 0x6e4b2c, roughness: 0.85 });
 const stone = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 0.9, flatShading: true });
@@ -386,6 +387,8 @@ export function createItemMesh(type) {
     case 'chest': g.add(buildChest()); break;
     // Parts for Pell's boat
     case 'compass': {
+      const prop = propGeometry('compass', 0.16);
+      if (prop) { const m = new THREE.Mesh(prop.geo, prop.mats); m.castShadow = true; g.add(m); break; }
       const brass = new THREE.MeshStandardMaterial({ color: 0xb08a3e, roughness: 0.4, metalness: 0.7 });
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, 0.13), wood);
       box.position.y = 0.025;

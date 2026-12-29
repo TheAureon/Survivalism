@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, SimplexNoise, smoothstep } from '../noise.js';
 import { HALF } from './terrain.js';
+import { propGeometry } from '../assets/assets.js';
 
 const CHUNK = 60;
 
@@ -172,8 +173,10 @@ export class Decor {
         if (land(x, z, 2, 55, 0.18)) logs.push([x, z, 0.85 + rand() * 0.3]);
       }
     }
-    this.place(fernGeometry(rand), shaded, ferns, rand, 110, 0.05);
-    this.place(mushroomGeometry(rand, 0x9a6a3f), mat, shrooms[0], rand, 50, 0.01);
+    // Fern and pale mushrooms by Quaternius (CC0), procedural as fallback
+    const fern = propGeometry('fern', 1.5), shroom = propGeometry('mushroom', 0.42);
+    this.place(fern?.geo || fernGeometry(rand), fern?.mats || shaded, ferns, rand, 110, 0.05);
+    this.place(shroom?.geo || mushroomGeometry(rand, 0x9a6a3f), shroom?.mats || mat, shrooms[0], rand, 50, 0.01);
     this.place(mushroomGeometry(rand, 0xb3392e), mat, shrooms[1], rand, 50, 0.01);
     this.place(logGeometry(rand), mat, logs, rand, 260, 0.08, true);
 

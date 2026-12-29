@@ -294,9 +294,12 @@ journal page beside it.
 ## Credits
 All third-party art and sound is CC0 (public domain), with the licence
 text in `src/assets/CC0-1.0.txt`.
-- **Models:** the Adventurer character, the deer, stag and wolf, and the chest by
-  Quaternius (quaternius.com), as packaged in the npm package
-  `@netforge/asset-library-files`.
+- **Models:** by Quaternius (quaternius.com):
+  - the Adventurer character, the deer, stag and wolf, and the chest, as
+    packaged in the npm package `@netforge/asset-library-files`;
+  - the boulders, bush, stones, fern and mushrooms from the Stylized Nature
+    MegaKit, and the compass from the LowPoly Survival Pack, both from
+    opengameart.org. Textures were shrunk to 512 px and stored as WebP.
 - **Sounds:** recordings from the CC0 collections in the npm package
   `game-sound-effects` (Kenney and other CC0 sources). Which file each
   sound came from is listed in `src/assets/sounds/SOURCES.txt`.

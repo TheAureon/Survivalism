@@ -9,13 +9,27 @@ import deerUrl from './models/deer.glb';
 import stagUrl from './models/stag.glb';
 import wolfUrl from './models/wolf.glb';
 import chestUrl from './models/chest.glb';
+import rock1Url from './models/rock_medium_1.glb';
+import rock2Url from './models/rock_medium_2.glb';
+import rock3Url from './models/rock_medium_3.glb';
+import bushUrl from './models/bush_common_flowers.glb';
+import fernUrl from './models/fern_1.glb';
+import mushroomUrl from './models/mushroom_common.glb';
+import pebble1Url from './models/pebble_round_1.glb';
+import pebble2Url from './models/pebble_round_3.glb';
+import compassUrl from './models/compass.glb';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const MODELS = {};
 
 export async function loadModels() {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const list = { adventurer: adventurerUrl, deer: deerUrl, stag: stagUrl, wolf: wolfUrl, chest: chestUrl };
+  const list = {
+    adventurer: adventurerUrl, deer: deerUrl, stag: stagUrl, wolf: wolfUrl, chest: chestUrl,
+    rock1: rock1Url, rock2: rock2Url, rock3: rock3Url, bush: bushUrl, fern: fernUrl, mushroom: mushroomUrl,
+    pebble1: pebble1Url, pebble2: pebble2Url, compass: compassUrl,
+  };
   await Promise.all(Object.entries(list).map(async ([k, url]) => {
     const g = await loader.loadAsync(url);
     // Matte, shadow-casting, and the doubled "Armature|Name" clips dropped
@@ -24,7 +38,12 @@ export async function loadModels() {
         o.castShadow = true;
         o.frustumCulled = false;
         const m = o.material;
-        o.material = new THREE.MeshStandardMaterial({ color: m.color, roughness: 0.95, metalness: 0, map: m.map || null, flatShading: false });
+        const cut = m.transparent || m.alphaTest > 0;
+        o.material = new THREE.MeshStandardMaterial({
+          color: m.color, roughness: 0.95, metalness: 0, map: m.map || null, flatShading: false,
+          alphaTest: cut ? 0.5 : 0, side: cut || m.side === THREE.DoubleSide ? THREE.DoubleSide : THREE.FrontSide,
+        });
+        o.material.name = m.name;
       }
     });
     const clips = {};
@@ -58,4 +77,39 @@ export function chestModel() {
   g.add(root);
   g.userData.lid = lid;
   return g;
+}
+
+// One of the static props (rocks, plants, logs) as a single geometry with a
+// material group per part, sized to a target width (x and z) and standing on
+// y = 0, ready for instancing. keep(mesh) can drop parts. yScale squashes or
+// stretches the height.
+const _propCache = new Map();
+export function propGeometry(name, width, { keep = null, yScale = 1, sink = 0 } = {}) {
+  const key = `${name}|${width}|${yScale}|${sink}|${keep ? keep.toString() : ''}`;
+  if (_propCache.has(key)) return _propCache.get(key);
+  const M = MODELS[name];
+  if (!M) return null;
+  M.scene.updateMatrixWorld(true);
+  const geos = [], mats = [];
+  M.scene.traverse((o) => {
+    if (!o.isMesh || (keep && !keep(o))) return;
+    let g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    if (g.index) g = g.toNonIndexed();
+    for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    geos.push(g);
+    mats.push(o.material);
+  });
+  const geo = mergeGeometries(geos, true);
+  geo.computeBoundingBox();
+  const b = geo.boundingBox, c = new THREE.Vector3();
+  b.getCenter(c);
+  const k = width / Math.max(b.max.x - b.min.x, b.max.z - b.min.z);
+  geo.translate(-c.x, -b.min.y, -c.z);
+  geo.scale(k, k * yScale, k);
+  if (sink) geo.translate(0, -sink * (b.max.y - b.min.y) * k * yScale, 0);
+  geo.computeBoundingSphere();
+  const out = { geo, mats: mats.length === 1 ? mats[0] : mats };
+  _propCache.set(key, out);
+  return out;
 }
