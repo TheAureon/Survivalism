@@ -47,6 +47,11 @@ export const FEATS = [
   { id: 'streak3', name: 'Routine', desc: 'Finish every task 3 days running.' },
   { id: 'pages', name: 'Marlow\'s Story', desc: 'Find every journal page.' },
   { id: 'rescued', name: 'Landfall', desc: 'Be rescued.' },
+  { id: 'ruins', name: 'Scavenger', desc: 'Search every ruin on the main island.' },
+  { id: 'cabin', name: 'Homesteader', desc: 'Build a log cabin.' },
+  { id: 'iron', name: 'Smith', desc: 'Forge an iron tool at a workbench.' },
+  { id: 'wolfpack', name: 'Pack Breaker', desc: 'Kill every wolf of a hunting pack.' },
+  { id: 'signal', name: 'Ahoy', desc: 'Signal a passing ship with a fire on the shore.' },
   { id: 'voyage', name: 'Home by Sea', desc: 'Finish Pell\'s boat and sail it home.' },
 ];
 

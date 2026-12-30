@@ -32,6 +32,12 @@ export const ITEMS = {
   splint: { name: 'Splint', size: [1, 3], stack: 1, weight: 0.5, treats: 'sprain', desc: 'Supports a sprained ankle so it heals much faster.' },
   waterskin: { name: 'Waterskin', size: [1, 2], stack: 1, weight: 0.3, capacity: 3, desc: 'Holds 3 portions of water (+0.5 kg each). Fill at the shore, boil at a fire.' },
   axe: { name: 'Stone Axe', size: [1, 3], stack: 1, weight: 1.5, tool: true, blade: true, durability: 90, desc: 'Fells trees and cuts poles. A crude blade in a pinch.' },
+  iron: { name: 'Salvaged Iron', size: [1, 1], stack: 4, weight: 0.4, desc: "Bolts, spikes and strapping from wrecks and ruins. Forged at a workbench into tools that cut far better than stone." },
+  iron_axe: { name: 'Iron Axe', size: [1, 3], stack: 1, weight: 1.4, tool: true, blade: true, durability: 260, desc: 'A forged iron bit. Fells a tree in half the strokes of a stone axe and lasts far longer.' },
+  iron_pickaxe: { name: 'Iron Pickaxe', size: [2, 3], stack: 1, weight: 1.8, tool: true, durability: 260, desc: 'Breaks rock quickly and turns up more stone.' },
+  iron_knife: { name: 'Iron Knife', size: [1, 2], stack: 1, weight: 0.2, tool: true, blade: true, durability: 320, desc: 'A keen iron blade. Butchers faster and cleaner than stone, and a good weapon in close.' },
+  workbench: { name: 'Workbench', size: [3, 3], stack: 1, weight: 0, structure: true, desc: 'A heavy plank bench with a block to hammer on. Iron is forged here, beside a fire.' },
+  cabin: { name: 'Log Cabin', size: [3, 3], stack: 1, weight: 0, structure: true, desc: 'Four log walls and a shingle roof. Warm, dry and safe from wolves while you sleep.' },
   pickaxe: { name: 'Stone Pickaxe', size: [2, 3], stack: 1, weight: 2, tool: true, durability: 90, desc: 'Breaks rock into usable stone.' },
   spear: { name: 'Spear', size: [1, 6], stack: 1, weight: 1.5, tool: true, blade: true, durability: 40, desc: 'Long reach, heavy damage. Too long for most packs — carry it in your hands.' },
   bow: { name: 'Hunting Bow', size: [1, 5], stack: 1, weight: 0.7, tool: true, durability: 160, desc: 'A sapling stave strung with cord. Hold [RMB] to draw, [LMB] to loose an arrow. A full draw flies flat and hits hard.' },
@@ -64,11 +70,11 @@ export const ITEMS = {
 // (lower with skill). The world keeps going while you work.
 export const RECIPES = [
   { out: 'cordage', time: 10, cost: { fiber: 3 } },
-  { out: 'flake', time: 10, cost: { stone: 1 }, fail: 0.3, note: 'Knapping: the stone may shatter.' },
+  { out: 'flake', time: 10, cost: { stone: 1 }, fail: 0.2, note: 'Knapping: the stone may shatter.' },
   { out: 'knife', time: 25, cost: { flake: 1, wood: 1, cordage: 1 }, tools: ['blade'] },
   { out: 'leather', time: 120, cost: { hide: 1 }, tools: ['blade'], fire: true, note: 'Scrape the hide, then dry it by the fire.' },
-  { out: 'axe', time: 45, cost: { stone: 2, wood: 1, cordage: 2 }, tools: ['blade'], fail: 0.25, note: 'Shaping the head may fail.' },
-  { out: 'pickaxe', time: 60, cost: { stone: 3, wood: 1, cordage: 2 }, tools: ['blade'], fail: 0.25, note: 'Shaping the head may fail.' },
+  { out: 'axe', time: 45, cost: { stone: 2, wood: 1, cordage: 2 }, tools: ['blade'], fail: 0.15, note: 'Shaping the head may fail.' },
+  { out: 'pickaxe', time: 60, cost: { stone: 3, wood: 1, cordage: 2 }, tools: ['blade'], fail: 0.15, note: 'Shaping the head may fail.' },
   { out: 'spear', time: 40, cost: { wood: 2, flake: 1, cordage: 1 }, tools: ['blade'], fire: true, note: 'The shaft is fire-hardened.' },
   { out: 'torch', time: 5, cost: { wood: 1, fiber: 2 }, fire: true, note: 'Lit from a fire.' },
   { out: 'bow_drill', time: 30, cost: { wood: 2, cordage: 1 }, tools: ['blade'] },
@@ -88,6 +94,11 @@ export const RECIPES = [
   { out: 'drying_rack', time: 60, cost: { wood: 6, cordage: 4 }, tools: ['blade'], build: true, note: 'Built on site. Best beside a fire.' },
   { out: 'chest', time: 120, cost: { wood: 10, cordage: 4 }, tools: ['axe'], build: true, note: 'Built on site. Planks are split with an axe.' },
   { out: 'raft', time: 240, cost: { wood: 14, cordage: 6 }, tools: ['axe'], build: true, note: "Built on site at the water's edge, facing open water. Logs are cut and notched with an axe." },
+  { out: 'workbench', time: 120, cost: { wood: 8, cordage: 4, stone: 2 }, tools: ['axe'], build: true, note: 'Built on site. Unlocks iron tools.' },
+  { out: 'iron_knife', time: 45, cost: { iron: 1, wood: 1, cordage: 1 }, bench: true, fire: true, note: 'Heated in the fire and hammered at the bench.' },
+  { out: 'iron_axe', time: 75, cost: { iron: 2, wood: 1, cordage: 1 }, tools: ['blade'], bench: true, fire: true, note: 'Heated in the fire and hammered at the bench.' },
+  { out: 'iron_pickaxe', time: 75, cost: { iron: 2, wood: 1, cordage: 1 }, tools: ['blade'], bench: true, fire: true, note: 'Heated in the fire and hammered at the bench.' },
+  { out: 'cabin', time: 600, cost: { wood: 30, stone: 8, cordage: 8, iron: 2 }, tools: ['axe'], build: true, note: 'A long job on site. Warmer than a lean-to, and wolves cannot reach you inside.' },
   { out: 'shelter', time: 120, cost: { wood: 9, cordage: 4, fiber: 6 }, tools: ['axe'], build: true, note: 'Built on site; poles are cut to length with an axe.' },
 ];
 
@@ -98,6 +109,9 @@ export const REPAIRS = {
   pickaxe: { cost: { cordage: 1 }, time: 20 },
   spear: { cost: { cordage: 1 }, time: 15 },
   knife: { cost: { cordage: 1 }, time: 15 },
+  iron_axe: { cost: { cordage: 1 }, time: 20 },
+  iron_pickaxe: { cost: { cordage: 1 }, time: 20 },
+  iron_knife: { cost: { cordage: 1 }, time: 15 },
   bow: { cost: { cordage: 1 }, time: 20 },
 };
 
@@ -109,6 +123,9 @@ export const TOOL_STATS = {
   spear: [0.2, 0.2, 34, 3.4],
   torch: [0, 0, 8, 2.3],
   knife: [0.1, 0, 14, 2.2],
+  iron_axe: [2, 0.4, 24, 2.5],
+  iron_pickaxe: [0.4, 2, 18, 2.5],
+  iron_knife: [0.15, 0, 20, 2.2],
   flake: [0, 0, 9, 2.1],
   bow: [0, 0, 5, 2.2],
 };

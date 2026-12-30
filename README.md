@@ -135,6 +135,14 @@ The first time you land on one, its name appears and the log counts how many you
 - **Drying rack:** hang raw meat or fish to make jerky and dried fish that keep for weeks. It takes about 12 hours, faster beside a fire; rain sets it back.
 - **Storage chest:** a 6 x 5 grid that stays where you build it. Its contents do not count toward your carried weight.
 
+## Events, ruins and a growing camp
+- **A gentler start:** for your first day, hunger, thirst, tiredness and cold build up at about half the usual rate, easing to the full rate by the middle of day 3. The first time you make anything that can fail, it doesn't, and fires light more readily.
+- **The pack:** from the second night on, a wolf pack may hunt you. Howls give you about 25 seconds of warning, then three wolves close in. They will not step into firelight or through a cabin's walls: they circle at the edge of the light until dawn. Kill all three for the Pack Breaker feat.
+- **Passing ships:** some days a ship crosses the sea off the landing beach. Keep a fire burning near the shore while she passes and she drops a supply barrel that drifts in beside your fire, with salvaged iron, food, bandages and sometimes a knife.
+- **Ruins:** five places to find on the main island: the wreck of Marlow's ship the Wren, an old watchtower on the ridge, a trapper's hut, a ring of standing stones and a boat graveyard. Each is marked on the map once you've seen it and holds a find worth the walk, including salvaged iron.
+- **Workbench and iron:** build a workbench, then with salvaged iron and a fire beside it forge an iron knife, axe or pickaxe. Iron tools work about twice as fast as stone and last about three times as long, and count as their stone versions for every recipe.
+- **Log cabin:** a long build (30 branches, 8 stone, 8 cordage, 2 iron and an axe). Inside it's much warmer than a lean-to, you sleep better, and wolves can't reach you.
+
 ## Difficulty and first steps
 - **HUD style:** choose Field journal (parchment and ink), Angular plates (clipped dark plates with numbers) or Clean from the title or pause menu.
 

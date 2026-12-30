@@ -3,6 +3,7 @@
 // has changed since a fresh start is stored.
 import { Campfire } from './world/campfire.js';
 import { Shelter } from './world/shelter.js';
+import { Workbench, Cabin } from './world/homestead.js';
 import { Site } from './world/sites.js';
 import { Raft } from './world/raft.js';
 import { Snare, DryingRack, Chest } from './world/camp.js';
@@ -67,13 +68,16 @@ function serialize(g) {
       x: f.x, y: f.y, z: f.z, beacon: f.beacon, maxFuel: f.maxFuel, fuel: f.fuel, lit: f.lit,
       cooking: f.cooking.map((c) => ({ t: c.t, food: c.food })), boiling: f.boiling ? { ...f.boiling } : null,
     })),
-    shelters: g.shelters.map((s) => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw })),
+    shelters: g.shelters.map((s) => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, kind: s.kind })),
+    benches: g.benches.map((b) => b.serialize()),
     snares: g.snares.map((s) => s.serialize()),
     racks: g.racks.map((r) => r.serialize()),
     chests: g.chests.map((c) => c.serialize()),
     rafts: g.rafts.map((r) => ({ x: r.x, z: r.z, yaw: r.yaw, riding: r === p.raft })),
     islets: g.islets.serialize(),
     voyage: g.voyage?.serialize(),
+    events: g.events?.serialize(),
+    ruins: g.ruins?.serialize(),
     flotsam: g.flotsam?.serialize(),
     map: g.map.serialize(),
     sites: g.sites.map((s) => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, yaw: s.yaw, have: { ...s.have } })),
@@ -159,10 +163,16 @@ export function applySave(g, d) {
   if (riding >= 0) p.raft = g.rafts[riding];
   g.islets.restore(d.islets);
   g.voyage?.restore(d.voyage);
+  g.events?.restore(d.events);
+  g.ruins?.restore(d.ruins);
   g.flotsam?.restore(d.flotsam);
   g.map.restore(d.map);
   for (const s of g.shelters) g.scene.remove(s.group);
-  g.shelters = d.shelters.map((s) => new Shelter(g.scene, g.textures, s.x, ground(s.x, s.y, s.z), s.z, s.yaw));
+  g.shelters = d.shelters.map((s) => s.kind === 'cabin'
+    ? new Cabin(g.scene, s.x, ground(s.x, s.y, s.z), s.z, s.yaw)
+    : new Shelter(g.scene, g.textures, s.x, ground(s.x, s.y, s.z), s.z, s.yaw));
+  for (const b of g.benches) b.remove();
+  g.benches = (d.benches || []).map((b) => new Workbench(g.scene, b.x, ground(b.x, b.y, b.z), b.z, b.yaw));
   g.closeStorage();
   for (const o of [...g.snares, ...g.racks, ...g.chests]) o.remove();
   g.snares = (d.snares || []).map((s) => {

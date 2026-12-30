@@ -11,6 +11,7 @@ export const TIERS = {
   uncommon: { name: 'Lashed bundle', color: 0x9fdc7a },
   rare: { name: 'Sea chest', color: 0x6cc4ff },
   treasure: { name: "Ship's tin", color: 0xffc040 },
+  supply: { name: 'Supply barrel', color: 0xff8a4a },
 };
 
 // [id, min, max]; a bundle takes `picks` entries from its tier and one
@@ -91,7 +92,7 @@ export class Flotsam {
 
   place(d) {
     const g = new THREE.Group();
-    const big = d.tier === 'rare' || d.tier === 'treasure';
+    const big = d.tier === 'rare' || d.tier === 'treasure' || d.tier === 'supply';
     if (big) {
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.45, 0.5), this.wood);
       box.position.y = 0.2;

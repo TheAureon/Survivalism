@@ -59,6 +59,53 @@ export function createItemMesh(type) {
       g.add(head, butt, lashing(0.47, 0.026, 6, 0.1));
       break;
     }
+    case 'iron_axe': {
+      g.add(handle(0.66, 0.024));
+      // A forged bit from ship's iron: flared edge, wedged through the haft
+      const iron = new THREE.MeshStandardMaterial({ color: 0x5f5d58, roughness: 0.55, metalness: 0.6 });
+      const bit = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.03, 0.04, 4, 1).rotateZ(Math.PI / 2).scale(1.4, 1.1, 0.9), iron);
+      bit.position.set(0.08, 0.5, 0);
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.15, 0.028), new THREE.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.35, metalness: 0.8 }));
+      edge.position.set(0.155, 0.5, 0);
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.045), iron);
+      eye.position.set(0, 0.5, 0);
+      g.add(bit, edge, eye);
+      break;
+    }
+    case 'iron_pickaxe': {
+      g.add(handle(0.72, 0.025));
+      const iron = new THREE.MeshStandardMaterial({ color: 0x5f5d58, roughness: 0.55, metalness: 0.6 });
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.026, 0.42, 6).rotateZ(Math.PI / 2), iron);
+      head.position.set(0.02, 0.58, 0);
+      head.rotation.z = 0.06;
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.05), iron);
+      eye.position.set(0, 0.58, 0);
+      g.add(head, eye);
+      break;
+    }
+    case 'iron_knife': {
+      g.add(handle(0.2, 0.017));
+      g.add(lashing(0.1, 0.019, 5, 0.06));
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.2, 0.035), new THREE.MeshStandardMaterial({ color: 0xa9a59c, roughness: 0.35, metalness: 0.8 }));
+      blade.position.y = 0.3;
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.015, 0.06), new THREE.MeshStandardMaterial({ color: 0x5f5d58, roughness: 0.6, metalness: 0.5 }));
+      guard.position.y = 0.2;
+      g.add(blade, guard);
+      break;
+    }
+    case 'iron': {
+      // A few rusty bolts, a spike and a strap of salvaged ship's iron
+      const rust = new THREE.MeshStandardMaterial({ color: 0x6e4a32, roughness: 0.9, metalness: 0.3 });
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.012, 0.045), rust);
+      strap.rotation.y = 0.3;
+      const spike = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.004, 0.2, 5).rotateZ(Math.PI / 2), rust);
+      spike.position.set(0, 0.02, 0.06);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.008, 4, 10), rust);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(-0.08, 0.01, -0.05);
+      g.add(strap, spike, ring);
+      break;
+    }
     case 'pickaxe': {
       g.add(handle(0.7, 0.025));
       const head = knapped(0.05, 4.2, 0.75, 0.7);

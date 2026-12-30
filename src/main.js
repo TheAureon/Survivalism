@@ -8,6 +8,7 @@ import { Vegetation } from './world/vegetation.js';
 import { Grass } from './world/grass.js';
 import { Campfire, MAX_FUEL, BOIL_TIME } from './world/campfire.js';
 import { Shelter } from './world/shelter.js';
+import { Workbench, Cabin } from './world/homestead.js';
 import { Raft } from './world/raft.js';
 import { Fish } from './entities/fish.js';
 import { WorldMap } from './world/map.js';
@@ -15,6 +16,8 @@ import { Decor } from './world/decor.js';
 import { Ambient } from './world/ambient.js';
 import { Islets } from './world/islets.js';
 import { Voyage, STAGES, SPECIAL } from './world/voyage.js';
+import { Events } from './world/events.js';
+import { Ruins } from './world/ruins.js';
 import { Flotsam, TIERS } from './world/flotsam.js';
 import { Site, buildGhost } from './world/sites.js';
 import { Snare, DryingRack, Chest, DRY_HOURS, RACK_SLOTS } from './world/camp.js';
@@ -61,7 +64,9 @@ const AUTOSAVE_EVERY = 90; // real seconds
 const SEED = 20261209;
 const SLEEP_SPEED = 40; // game time runs this many times faster while asleep
 const CRAFT_SPEED = 12; // ...and while you're busy crafting
-const BLADES = ['knife', 'flake', 'axe', 'spear']; // best cutting tool first
+const BLADES = ['iron_knife', 'knife', 'flake', 'iron_axe', 'axe', 'spear']; // best cutting tool first
+// An iron tool does any job its stone version does
+const BETTER = { axe: 'iron_axe', pickaxe: 'iron_pickaxe', knife: 'iron_knife' };
 // Throwable items: launch speed (m/s), damage at full speed, sharp point?
 const ARROW = { speed: 52, dmg: 30, sharp: true };
 const THROWN = { spear: { speed: 24, dmg: 34, sharp: true }, stone: { speed: 19, dmg: 9, sharp: false }, flake: { speed: 15, dmg: 5, sharp: true } };
@@ -126,6 +131,8 @@ class Game {
     this.islets = new Islets(this.scene, this.terrain, this.textures);
     // Pell's unfinished boat up the beach, and Marlow's note about it
     this.voyage = new Voyage(this.scene, this.terrain, this.lore);
+    this.events = new Events(this);
+    this.ruins = new Ruins(this.scene, this.terrain, this.veg, this.lore, SEED + 19);
     this.lore.clear(this.voyage.x, this.voyage.z, 5);
     this.lore.placeNote('boat', this.voyage.notePos.x, this.voyage.notePos.z, 'stone');
     this.flotsam = new Flotsam(this.scene, this.terrain);
@@ -139,8 +146,14 @@ class Game {
     this.wildlife = new Wildlife(this.scene, this.terrain, this.veg, SEED + 2);
     this.campfires = [];
     this.shelters = [];
+    this.benches = [];
     this.rafts = [];
     this.player.extraCollide = (pos, rad) => {
+      for (const s of this.shelters) s.collide?.(pos, rad);
+      for (const b of this.benches) {
+        const dx = pos.x - b.x, dz = pos.z - b.z, d = Math.hypot(dx, dz), m = rad + b.radius;
+        if (d < m && d > 1e-5) { pos.x = b.x + (dx / d) * m; pos.z = b.z + (dz / d) * m; }
+      }
       for (const f of this.campfires) {
         const dx = pos.x - f.x, dz = pos.z - f.z, d = Math.hypot(dx, dz), m = rad + f.radius;
         if (d < m && d > 1e-5) { pos.x = f.x + (dx / d) * m; pos.z = f.z + (dz / d) * m; }
@@ -609,6 +622,7 @@ class Game {
     for (const sh of this.shelters) marks.push({ x: sh.x, z: sh.z, type: 'shelter' });
     for (const r of this.rafts) marks.push({ x: r.x, z: r.z, type: 'raft', always: true });
     for (const c of this.chests) marks.push({ x: c.x, z: c.z, type: 'chest' });
+    for (const r of this.ruins.list) if (r.seen) marks.push({ x: r.x, z: r.z, type: 'ruin', label: r.name, always: true, done: r.looted });
     for (const o of this.flotsam.list) marks.push({ x: o.x, z: o.z, type: 'drift', tier: o.tier, color: TIERS[o.tier].color, always: true });
     return marks;
   }
@@ -682,6 +696,18 @@ class Game {
     this.chron.event?.('cache', c.name);
   }
 
+  searchRuin(o) {
+    const got = this.ruins.loot(o);
+    for (const [id, n] of got) this.gain(id, n);
+    this.sound.record?.();
+    this.juice.burst(new THREE.Vector3(o.x, o.y + 0.6, o.z), 'dust', 16, { speed: 2, up: 1.5, size: 0.1, life: 1.1, gravity: 2, spread: 1.2 });
+    this.ui.toast(o.name, got.map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`).join(', '), 'drift rare');
+    this.ui.log(o.text);
+    const done = this.ruins.list.filter((r) => r.looted).length;
+    if (done === this.ruins.list.length) this.chron.feat?.('ruins');
+    if (got.some(([id]) => id === 'iron') && !this.benches.length) this.hint('iron', 'Salvaged iron can be forged into tools at a workbench, beside a fire.');
+  }
+
   searchCrate(c) {
     c.looted = true;
     c.coil.removeFromParent();
@@ -700,7 +726,7 @@ class Game {
     this.ui.toast(T.name, list, `drift ${o.tier}`);
     this.ui.log(`You cut open the ${T.name.toLowerCase()}: ${list}.`);
     const at = new THREE.Vector3(o.x, o.y + 0.4, o.z);
-    if (o.tier === 'treasure' || o.tier === 'rare') {
+    if (o.tier === 'treasure' || o.tier === 'rare' || o.tier === 'supply') {
       this.sound.record();
       this.juice.burst(at, 'ember', o.tier === 'treasure' ? 40 : 22, { speed: 2.2, up: 3.5, size: 0.035, life: 1.3, gravity: 2 });
       this.juice.shake(o.tier === 'treasure' ? 0.3 : 0.15);
@@ -1194,6 +1220,13 @@ class Game {
 
   get diff() { return DIFFICULTY[this.difficulty]; }
 
+  // You come ashore with some reserves: hunger, thirst, tiredness and cold
+  // build up more slowly over the first two days, then at the full rate
+  grace() {
+    const days = (this.env.totalHours - (this.startHours ?? this.env.totalHours)) / 24;
+    return days < 1 ? 0.55 : days < 2.5 ? 0.55 + (days - 1) / 1.5 * 0.45 : 1;
+  }
+
   // ---------- goals and progress ----------
   updateGoals() {
     for (const goal of this.goals.update(this)) {
@@ -1235,7 +1268,7 @@ class Game {
   setupChronicle() {
     const c = (this.chron = new Chronicle());
     c.has = (what) => {
-      if (what === 'axe') return this.inv.count('axe') > 0;
+      if (what === 'axe') return this.inv.count('axe') + this.inv.count('iron_axe') > 0;
       if (what === 'blade') return !!this.findTool('blade');
       if (what === 'flotsam') return this.flotsam.list.length > 0;
       if (what === 'fire') return this.campfires.some((f) => f !== this.beacon && f.lit) || this.inv.count('bow_drill') > 0;
@@ -1352,8 +1385,10 @@ class Game {
       for (const id of BLADES) { const t = carried.find((it) => it.id === id); if (t) return t; }
       return null;
     }
-    return carried.find((it) => it.id === kind) || null;
+    return carried.find((it) => it.id === BETTER[kind]) || carried.find((it) => it.id === kind) || null;
   }
+
+  nearBench() { return this.benches.some((b) => b.near(this.player.pos.x, this.player.pos.z, 3)); }
 
   nearLitFire() { return !!this.campfires.find((f) => f.lit && Math.hypot(f.x - this.player.pos.x, f.z - this.player.pos.z) < 3.2); }
 
@@ -1376,6 +1411,8 @@ class Game {
 
   failChance(r) {
     if (!r.fail) return 0;
+    // A first attempt never fails: you get one of each thing to learn on
+    if (!this.made?.has(r.out)) return 0;
     return Math.min(0.9, r.fail * (1 - 0.75 * this.skill) * (this.stats.bodyTemp < 35.5 ? 1.6 : 1) * this.diff.fail);
   }
 
@@ -1387,6 +1424,7 @@ class Game {
       const tool = this.findTool(t);
       needs.push({ text: t === 'blade' ? (tool ? `blade (${ITEMS[tool.id].name})` : 'a blade') : ITEMS[t].name, ok: !!tool, kind: 'tool' });
     }
+    if (r.bench) needs.push({ text: 'at a workbench', ok: this.nearBench(), kind: 'fire' });
     if (r.fire) needs.push({ text: 'next to a fire', ok: this.nearLitFire(), kind: 'fire' });
     needs.push({ text: 'light to see by', ok: this.hasLight(), kind: 'light', hidden: this.hasLight() });
     if (r.build) {
@@ -1498,6 +1536,7 @@ class Game {
     if (!this.inv.store(made)) this.inv.onOverflow(made);
     this.skill += (1 - this.skill) * 0.025;
     this.made.add(r.out);
+    if (r.bench) this.chron.feat?.('iron');
     this.sound.craft();
     if (quality > 0.9 && ITEMS[r.out].durability) this.sound.chime([7, 12], { base: 523.25, step: 0.08, gain: 0.06 });
     this.chron.event('craft', r.out);
@@ -1652,7 +1691,7 @@ class Game {
     this.sleepStart = this.env.totalHours;
     this.closePanels();
     this.ui.showSleep(true, this.env.clockString(), forced ? 'You collapse from exhaustion…' : 'Sleeping…');
-    const where = this.shelterAt(p.x, p.z) ? 'in the lean-to' : this.inv.count('bedroll') ? 'on your bedroll' : 'on the hard ground';
+    const where = this.shelterAt(p.x, p.z) ? (this.shelterAt(p.x, p.z).kind === 'cabin' ? 'in the cabin' : 'in the lean-to') : this.inv.count('bedroll') ? 'on your bedroll' : 'on the hard ground';
     this.cancelCraft();
     this.swap = null;
     this.ui.log(`You lie down ${where}.`);
@@ -1671,7 +1710,8 @@ class Game {
     const p = this.player.pos;
     let q = 6;
     if (this.inv.count('bedroll')) q = 11;
-    if (this.shelterAt(p.x, p.z)) q += 3;
+    const hut = this.shelterAt(p.x, p.z);
+    if (hut) q += hut.kind === 'cabin' ? 6 : 3;
     if (this.stats.bodyTemp < 35.5) q *= 0.5;
     if (this.stats.cond.foodPoisoning > 0) q *= 0.6;
     return q;
@@ -1688,7 +1728,8 @@ class Game {
     if (s.food < 4 || s.water < 4) return this.endSleep(s.food < 4 ? 'Hunger wakes you.' : 'Thirst wakes you.');
     // Wolves may find an unprotected sleeper at night
     const fireNear = this.campfires.some((f) => f.lit && Math.hypot(f.x - p.x, f.z - p.z) < 10);
-    if (this.env.isNight && !fireNear && Math.random() < gh * (this.shelterAt(p.x, p.z) ? 0.04 : 0.09) * this.diff.wolves) {
+    const hut = this.shelterAt(p.x, p.z);
+    if (this.env.isNight && !fireNear && hut?.kind !== 'cabin' && Math.random() < gh * (hut ? 0.04 : 0.09) * this.diff.wolves) {
       this.wildlife.ambush(p.x, p.z);
       this.sound.howl();
       return this.endSleep('A growl wakes you — wolves!');
@@ -1710,6 +1751,7 @@ class Game {
     const note = this.lore.noteNear(p);
     const crate = this.lore.crateNear(p);
     const cache = this.islets.cacheNear(p);
+    const ruin = this.ruins.near(p);
     const drift = this.flotsam.near(p);
     const raft = this.player.raft || this.rafts.find((r) => r.near(p.x, p.z));
     if (this.player.raft) {
@@ -1718,6 +1760,9 @@ class Game {
     } else if (cache) {
       prompt = '[E] Search the washed-up chest';
       action = () => this.searchCache(cache);
+    } else if (ruin) {
+      prompt = `[E] Search the ${ruin.name.toLowerCase().replace(/^the /, '')}`;
+      action = () => this.searchRuin(ruin);
     } else if (drift) {
       prompt = `[E] Search the ${TIERS[drift.tier].name.toLowerCase()}`;
       action = () => this.searchFlotsam(drift);
@@ -2401,7 +2446,7 @@ class Game {
   startButcher(a) {
     const blade = this.findTool('blade');
     if (!blade) return this.hint('skin', 'You need a blade to butcher it. Knap a sharp flake from a stone.');
-    const base = { knife: 30, flake: 45 }[blade.id] ?? 70;
+    const base = { iron_knife: 20, knife: 30, flake: 45 }[blade.id] ?? 70;
     this.startJob({ kind: 'butcher', a, blade, total: base * (a.kind === 'wolf' ? 0.8 : a.kind === 'rabbit' ? 0.25 : a.kind === 'boar' ? 1.1 : 1) * this.workFactor(), label: `Butchering the ${a.kind}` });
   }
 
@@ -2409,7 +2454,7 @@ class Game {
     const a = c.a;
     if (a.harvested || a.alive) return;
     a.harvested = true;
-    const knife = c.blade.id === 'knife';
+    const knife = c.blade.id === 'knife' || c.blade.id === 'iron_knife';
     this.wearItem(c.blade, Math.round(c.total / 15));
     const meat = Math.max(1, a.sp.meat + (knife && a.sp.meat > 1 ? 1 : 0) - (a.bodyHits > 3 ? 1 : 0));
     const hide = a.deadHours > 20 ? 0 : Math.max(0, a.sp.hide - (a.bodyHits > 2 ? 1 : 0) - (knife ? 0 : Math.random() < 0.4 ? 1 : 0));
@@ -2446,7 +2491,7 @@ class Game {
   placementAt(kind) {
     const dir = this.player.lookDir();
     const len = Math.hypot(dir.x, dir.z) || 1;
-    const dist = kind === 'shelter' ? 3 : kind === 'raft' ? 3.6 : kind === 'drying_rack' ? 2.6 : kind === 'snare' ? 1.6 : 2.2;
+    const dist = kind === 'cabin' ? 5 : kind === 'shelter' ? 3 : kind === 'raft' ? 3.6 : kind === 'workbench' ? 2.4 : kind === 'drying_rack' ? 2.6 : kind === 'snare' ? 1.6 : 2.2;
     const x = this.player.pos.x + (dir.x / len) * dist;
     const z = this.player.pos.z + (dir.z / len) * dist;
     const y = this.terrain.heightAt(x, z);
@@ -2545,6 +2590,13 @@ class Game {
     } else if (s.kind === 'chest') {
       this.chests.push(new Chest(this.scene, s.x, s.y, s.z, s.yaw));
       this.ui.log('Storage chest built. [E] Open it to store things at camp.');
+    } else if (s.kind === 'workbench') {
+      this.benches.push(new Workbench(this.scene, s.x, s.y, s.z, s.yaw));
+      this.ui.notice('Workbench built. With salvaged iron and a fire beside it, you can forge iron tools.');
+    } else if (s.kind === 'cabin') {
+      this.shelters.push(new Cabin(this.scene, s.x, s.y, s.z, s.yaw));
+      this.ui.notice('The cabin is finished. A dry roof, thick walls, and a door the wolves cannot get through.');
+      this.chron.feat?.('cabin');
     } else {
       this.shelters.push(new Shelter(this.scene, this.textures, s.x, s.y, s.z, s.yaw));
       this.ui.log('Lean-to built. Sleep and shelter from rain under it.');
@@ -2559,7 +2611,7 @@ class Game {
   // ---------- fire starting ----------
   igniteChance(fire) {
     const sheltered = this.shelters.some((s) => s.near(fire.x, fire.z, 3.5));
-    let k = 0.45 + 0.4 * this.skill;
+    let k = 0.6 + 0.35 * this.skill;
     if (!sheltered) k *= 1 - this.weather.rain * 0.7;
     if (this.weather.wind > 8 && !sheltered) k *= 0.7;
     if (this.stats.wetness > 60) k *= 0.6;
@@ -2688,8 +2740,11 @@ class Game {
     }
     this.updateProjectiles(dt);
     this.fish.update(dt, this.player);
+    if (!this.waking) this.events.update(dt, gh);
+    for (const r of this.ruins.update(p)) this.ui.notice(`Discovered: ${r.name}. Marked on your map.`);
     if (this.map.update(dt, this.player.pos) && !this.chron.records.feats.cartographer && this.map.explored() > 0.7) this.chron.feat('cartographer');
     this.player.alive = this.stats.alive;
+    this.player.safe = this.shelterAt(p.x, p.z)?.kind === 'cabin';
 
     // Thermal context
     const shelter = this.shelterAt(p.x, p.z);
@@ -2712,12 +2767,12 @@ class Game {
       rain: this.weather.rain * (this.weather.precipitation(ambient) === 'snow' ? 0.4 : 1),
       rainExposure: (canopy ? 0.35 : 1) * (1 - (ITEMS[this.inv.equip.head?.id]?.rainCover || 0)),
       sun: this.env.daylight * this.weather.cur.sun,
-      insulation: 8 + (this.hasCoat ? ITEMS.fur_coat.warmth : 0) + (ITEMS[this.inv.equip.head?.id]?.warmth || 0) + (this.sleeping && this.inv.count('bedroll') ? 6 : 0) + (shelter ? 3 : 0),
+      insulation: 8 + (this.hasCoat ? ITEMS.fur_coat.warmth : 0) + (ITEMS[this.inv.equip.head?.id]?.warmth || 0) + (this.sleeping && this.inv.count('bedroll') ? 6 : 0) + (shelter ? (shelter.kind === 'cabin' ? 8 : 3) : 0),
       fireHeat: this.fireHeat() + (holdingTorch ? 3 : 0),
       carry: this.inv.weight,
       carryLimit: CARRY_LIMIT,
-      needs: this.diff.needs,
-      cold: this.diff.cold,
+      needs: this.diff.needs * this.grace(),
+      cold: this.diff.cold * (0.5 + 0.5 * this.grace()),
     });
     this.goalTimer = (this.goalTimer || 0) - dt;
     if (this.goalTimer <= 0) { this.goalTimer = 0.5; this.updateGoals(); }

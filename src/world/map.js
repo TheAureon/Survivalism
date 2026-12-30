@@ -157,6 +157,10 @@ export class WorldMap {
       } else if (m.type === 'cross') {
         ctx.lineWidth = 2.4;
         ctx.beginPath(); ctx.moveTo(-5, -5); ctx.lineTo(5, 5); ctx.moveTo(5, -5); ctx.lineTo(-5, 5); ctx.stroke();
+      } else if (m.type === 'ruin') {
+        // A small broken arch; filled once searched
+        ctx.beginPath(); ctx.moveTo(-6, 5); ctx.lineTo(-6, -2); ctx.arc(0, -2, 6, Math.PI, 0); ctx.lineTo(6, 5); ctx.stroke();
+        if (m.done) { ctx.globalAlpha = 0.35; ctx.fillRect(-6, -2, 12, 7); ctx.globalAlpha = 1; }
       } else if (m.type === 'name') {
         ctx.font = 'italic 15px Georgia, serif';
       }

@@ -386,7 +386,8 @@ export class Wildlife {
         if (a.hp <= 0) { this.kill(a); events.push({ type: 'died', a }); continue; }
       }
 
-      const nearFire = campfires.some((f) => Math.hypot(f.x - a.pos.x, f.z - a.pos.z) < 12);
+      // A lit fire keeps wolves off, and so do a cabin's walls
+      const nearFire = player.safe || campfires.some((f) => Math.hypot(f.x - a.pos.x, f.z - a.pos.z) < 12);
       const sneak = (player.speed < 2.5 ? 0.6 : player.sprinting ? 1.4 : 1) * (this.visibility ?? 1);
       const weak = a.hp < a.sp.hp * 0.35;
 
@@ -417,7 +418,15 @@ export class Wildlife {
           if (a.angry <= 0) { a.angry = 0; a.lastHitByPlayer = null; }
         }
         const aggro = a.sp.boar ? (a.angry > 0 ? 45 : 0) : (night ? 1.6 : 0.7) * a.sp.sense * sneak;
-        if (player.alive && !nearFire && (dist < aggro || (a.state === 'chase' && dist < aggro * 2))) {
+        if (a.packHunter && nearFire && player.alive && dist < 40) {
+          // A hunting pack will not step into the firelight: it circles, waiting
+          a.state = 'circle';
+          a.windup = 0;
+          // Walk a ring about 15 m out: sideways to the player, easing in or out
+          const want = 15, toward = Math.atan2(dx, dz);
+          a.heading = toward + Math.PI / 2 + (dist < want ? 0.7 : dist > want + 4 ? -0.7 : 0);
+          a.targetSpeed = a.sp.walk * 1.4;
+        } else if (player.alive && !nearFire && (dist < aggro || (a.packHunter && dist < 120) || (a.state === 'chase' && dist < aggro * 2))) {
           a.state = 'chase';
           a.heading = Math.atan2(dx, dz);
           if (a.windup > 0) {
@@ -446,7 +455,7 @@ export class Wildlife {
           a.stateTime = 2;
           a.windup = 0;
         }
-        if (nearFire && dist < 25) {
+        if (nearFire && dist < 25 && !a.packHunter) {
           a.state = 'flee';
           a.windup = 0;
           a.heading = Math.atan2(-dx, -dz);
