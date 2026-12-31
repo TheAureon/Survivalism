@@ -136,6 +136,7 @@ The first time you land on one, its name appears and the log counts how many you
 - **Storage chest:** a 6 x 5 grid that stays where you build it. Its contents do not count toward your carried weight.
 
 ## Events, ruins and a growing camp
+- **Tutorial:** a lesson card at the top of the screen walks you through the first steps with the keys to press, and ticks itself off as you do each thing: looking, walking, gathering, crafting your first tools, felling a tree, building and lighting a fire, and finding the old camp. A gold marker shows where to go, with the distance, and the recipe you need is lit up in the crafting list. Switch it off with **Tutorial** on the title or pause menu; your choice is remembered.
 - **Easier to find things:** sticks, stones and herbs lie in small bare patches of grass, and a faint glint pulses over the loose things nearest to you. The planks and the broken spar on the landing beach are driftwood you can take for branches.
 - **A quieter screen at first:** the daily tasks wait until you've done your first few steps, and the quick-slot row stays hidden until something is in it.
 - **Less busywork:** walking over a loose stick or stone picks it up if it fits. Holding E keeps gathering, picking berries or drinking. Branches and stones stack 6 to a slot, a drink restores more, and you walk a little faster.

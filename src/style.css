@@ -839,3 +839,31 @@ body.woke #hud { transition: opacity 2.5s ease; }
 #hotbar.bare { opacity: 0 !important; pointer-events: none; }
 html.touch #hotbar.bare { opacity: 0.35 !important; pointer-events: auto; }
 body.early #tasks { display: none; }
+
+/* ================= Tutorial ================= */
+#tutorial { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); max-width: min(560px, 80vw); text-align: center;
+  padding: 10px 18px 11px; border-radius: 10px; background: rgba(14,16,18,0.62); border: 1px solid rgba(217,196,140,0.35); color: #f4ecd8; backdrop-filter: blur(6px);
+  transition: opacity 0.4s ease; pointer-events: none; }
+#tutorial.gone { opacity: 0; }
+#tutorial.fresh { animation: tutIn 0.55s ease; }
+@keyframes tutIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+#tutorial .tut-text { font-size: 17px; letter-spacing: 0.01em; }
+#tutorial .tut-sub { font-size: 13px; opacity: 0.75; margin-top: 4px; }
+#tutorial kbd { display: inline-block; min-width: 1.6em; padding: 0 6px; margin: 0 1px; border-radius: 5px; border: 1px solid rgba(217,196,140,0.7); border-bottom-width: 2px; background: rgba(255,255,255,0.08); font: 600 0.85em/1.6 inherit; color: #f3dfa6; }
+#hud.journal #tutorial { background: #efe3c4; color: #3a2c1c; border: none; border-radius: 3px; box-shadow: 0 3px 14px rgba(0,0,0,0.35); font-family: Georgia, 'Times New Roman', serif; }
+#hud.journal #tutorial .tut-sub { font-style: italic; opacity: 0.8; }
+#hud.journal #tutorial kbd { border-color: #a43a2a; color: #a43a2a; background: rgba(164,58,42,0.06); font-family: inherit; }
+#hud.plates #tutorial { border-radius: 0; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); border-color: rgba(217,196,140,0.55); }
+body.tut-on #goal-tip { display: none; }
+
+#tut-marker { position: absolute; transform: translate(-50%, -100%); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 3px; transition: opacity 0.3s ease; }
+#tut-marker.gone { opacity: 0; }
+#tut-marker i { width: 14px; height: 14px; transform: rotate(45deg); background: #e8c66a; border: 2px solid rgba(40,28,12,0.85); box-shadow: 0 0 10px rgba(255,214,120,0.8); animation: tutBob 1.6s ease-in-out infinite; }
+#tut-marker span { font-size: 12px; color: #fff3d0; text-shadow: 0 1px 3px rgba(0,0,0,0.9); letter-spacing: 0.04em; }
+#tut-marker.edge i { opacity: 0.75; }
+@keyframes tutBob { 0%, 100% { margin-bottom: 0; } 50% { margin-bottom: 6px; } }
+
+.recipe.tut { outline: 2px solid #d8a640; outline-offset: -2px; animation: tutGlow 1.4s ease-in-out infinite; }
+@keyframes tutGlow { 0%, 100% { box-shadow: 0 0 0 rgba(216,166,64,0); } 50% { box-shadow: 0 0 14px rgba(216,166,64,0.65); } }
+html.touch #tutorial { top: 54px; font-size: 14px; }
+@media (max-width: 800px) { #tutorial .tut-text { font-size: 14px; } #tutorial .tut-sub { font-size: 12px; } }

@@ -184,7 +184,7 @@ export class UI {
       const busy = cr && cr.kind === 'craft' && cr.r === r;
       const extra = [r.build ? `${fmtTime(st.time)} of work once the materials are there` : fmtTime(st.time)];
       if (st.fail > 0.005) extra.push(`${Math.round(st.fail * 100)}% chance to fail and lose the ${r.cost.stone ? 'stone' : 'materials'}`);
-      return `<div class="recipe${st.ok ? '' : ' locked'}" title="${it.desc}${r.note ? ' ' + r.note : ''}"><div class="i">${icon(r.out)}</div>
+      return `<div class="recipe${st.ok ? '' : ' locked'}${r.out === this.tutRecipe ? ' tut' : ''}" title="${it.desc}${r.note ? ' ' + r.note : ''}"><div class="i">${icon(r.out)}</div>
         <div class="info"><b>${it.name}${r.qty > 1 ? ` ×${r.qty}` : ''}</b> <span class="dim">${r.build ? 'built on site' : `${it.size.join('×')} · ${it.weight} kg`}</span>
         <div class="cost">${mats}</div>${reqs ? `<div class="reqs">Needs ${reqs}</div>` : ''}
         <div class="dim">${extra.join(' · ')}</div>
@@ -192,6 +192,9 @@ export class UI {
         <button data-r="${i}" ${st.ok && !cr ? '' : 'disabled'}>${busy ? 'Working' : r.build ? 'Build' : 'Craft'}</button></div>`;
     }).join('');
     for (const b of $('recipes').querySelectorAll('button')) b.onclick = () => this.onCraft?.(RECIPES[+b.dataset.r]);
+    // The tutorial's recipe: bring it into view the first time it is lit
+    const lit = $('recipes').querySelector('.recipe.tut');
+    if (lit && this._tutShown !== this.tutRecipe) { this._tutShown = this.tutRecipe; lit.scrollIntoView({ block: 'nearest' }); }
     if (cr && cr.kind !== 'craft') {
       $('recipes').insertAdjacentHTML('afterbegin', `<div class="recipe"><div class="info"><b>${cr.label}</b><div class="cbar"><div style="width:${(cr.t / cr.total) * 100}%"></div></div></div></div>`);
     }

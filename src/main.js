@@ -15,6 +15,7 @@ import { WorldMap } from './world/map.js';
 import { Decor } from './world/decor.js';
 import { Music } from './music.js';
 import { Glints } from './world/glint.js';
+import { Tutorial } from './tutorial.js';
 import { Ambient } from './world/ambient.js';
 import { Islets } from './world/islets.js';
 import { Voyage, STAGES, SPECIAL } from './world/voyage.js';
@@ -196,6 +197,7 @@ class Game {
     this.made = new Set(); // things crafted or built, for the goals
     this.felled = 0;
     this.goals = new Goals();
+    this.tutorial = new Tutorial(this);
     this.difficulty = DIFFICULTY[localStorage.getItem('landfall-difficulty')] ? localStorage.getItem('landfall-difficulty') : 'realistic';
     this.swap = null;
     this.ui.available = (id) => this.inv.count(id) + this.groundCount(id);
@@ -350,6 +352,10 @@ class Game {
       hudBtn.textContent = `HUD: ${(HUD_STYLES.find(([k]) => k === hudStyle) || HUD_STYLES[0])[1]}`;
       this.ui._compassHalf = 0;
     };
+    const tutBtn = document.getElementById('tutoggle');
+    const showTut = () => { tutBtn.textContent = `Tutorial: ${this.tutorial.enabled ? 'On' : 'Off'}`; };
+    showTut();
+    tutBtn.onclick = () => { this.tutorial.setEnabled(!this.tutorial.enabled); showTut(); };
     hudBtn.onclick = () => {
       const i = HUD_STYLES.findIndex(([k]) => k === hudStyle);
       hudStyle = HUD_STYLES[(i + 1) % HUD_STYLES.length][0];
@@ -848,6 +854,7 @@ class Game {
   loadGame(d) {
     try {
       applySave(this, d);
+      this.tutorial.skipIntro();
       this.loaded = true;
       this.ui.log(`Game loaded: day ${this.env.day}, ${this.env.clockString()}.`);
     } catch (e) {
@@ -2978,6 +2985,7 @@ class Game {
     this.veg.update(dt, t);
     this.decor.update(this.camera.position);
     this.glints.update(dt, t, this.player.pos, this.env.daylight, this.running && this.started && !this.waking);
+    this.tutorial.update(dt);
     if (this.running) this.ambient.update(dt, { player: this.player, daylight: this.env.daylight, wind: this.weather.wind, windX: this.weather.windX, windZ: this.weather.windZ, rain: this.weather.rain, camera: this.camera });
     this.grass.update(t, this.camera, this.env, this.scene);
     const fireDist = this.campfires.filter((f) => f.lit).reduce((m, f) => Math.min(m, Math.hypot(f.x - this.player.pos.x, f.z - this.player.pos.z)), Infinity);
