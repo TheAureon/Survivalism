@@ -13,6 +13,7 @@ import { Raft } from './world/raft.js';
 import { Fish } from './entities/fish.js';
 import { WorldMap } from './world/map.js';
 import { Decor } from './world/decor.js';
+import { Music } from './music.js';
 import { Ambient } from './world/ambient.js';
 import { Islets } from './world/islets.js';
 import { Voyage, STAGES, SPECIAL } from './world/voyage.js';
@@ -175,6 +176,12 @@ class Game {
     this.setupStory();
     this.wearDefaultHat();
     this.sound = new Sound();
+    this.music = new Music(this.sound);
+    // Browsers keep sound off until the first click or key press: on the
+    // title, that first touch starts the ambience and the music
+    const unlock = () => { this.sound.init(); this.music.start(); };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
     this.juice = new Juice(this.scene, this.camera);
     this.setupChronicle();
     const uiChange = this.inv.onChange;
@@ -301,7 +308,7 @@ class Game {
         this.refreshSaveMenu();
       }
     };
-    play.onclick = () => { this.sound.init(); this.input.lock(); };
+    play.onclick = () => { this.sound.init(); this.music.start(); this.input.lock(); };
     const newGame = document.getElementById('newgame');
     newGame.onclick = () => {
       // Two clicks: the first asks, the second erases the save
@@ -945,8 +952,8 @@ class Game {
     const W = this.waking, P = this.player, cam = this.camera;
     if (W.t < 0) { // still under the title cards: lie still, eyes shut
       P.viewModel.group.visible = false;
-      cam.position.set(P.pos.x, P.pos.y + 0.22, P.pos.z);
-      cam.rotation.set(1.25, W.yaw + 0.6, 0.5, 'YXZ');
+      cam.position.set(P.pos.x, P.pos.y + 0.17, P.pos.z);
+      cam.rotation.set(0.03, W.yaw + 0.28, 1.1, 'YXZ');
       return true;
     }
     // Plays a little faster than it was first timed; moving cuts it short
@@ -965,12 +972,13 @@ class Game {
     lids[0].style.transform = `scaleY(${1 - open})`;
     lids[1].style.transform = `scaleY(${1 - open})`;
     document.getElementById('wake').style.setProperty('--vig', String(1 - ease((t - 4) / 5) * 0.9));
-    // Body: on your back, roll up to sitting, then stand and look at the wreck
+    // Body: lying on your side in the sand looking along the beach at the
+    // wreck; push up to sitting, then stand
     const sit = ease((t - 3.4) / 2.0), stand = ease((t - 6.2) / 1.8);
-    const eye = 0.22 + sit * 0.62 + stand * (1.62 - 0.84);
-    const pitch = 1.25 * (1 - sit) + sit * (-0.25 * (1 - stand)) ;
-    const yaw = W.yaw + 0.6 * (1 - sit) + Math.sin(t * 0.7) * 0.05 * (1 - stand);
-    const roll = 0.5 * (1 - sit) + Math.sin(t * 1.3) * 0.04 * (1 - stand);
+    const eye = 0.17 + sit * 0.67 + stand * (1.62 - 0.84);
+    const pitch = 0.03 * (1 - sit) + sit * (-0.25 * (1 - stand)) + Math.sin(t * 0.9) * 0.01 * (1 - sit);
+    const yaw = W.yaw + 0.28 * (1 - sit) + Math.sin(t * 0.7) * 0.05 * (1 - stand);
+    const roll = 1.1 * (1 - ease((t - 3.2) / 1.8)) + Math.sin(t * 1.3) * 0.04 * (1 - stand);
     cam.position.set(P.pos.x, P.pos.y + eye, P.pos.z);
     cam.rotation.set(pitch, yaw, roll, 'YXZ');
     P.viewModel.group.visible = t > 6.6;
@@ -982,6 +990,7 @@ class Game {
       document.getElementById('wake').classList.add('gone');
       document.body.classList.remove('waking');
       document.body.classList.add('woke');
+      this.wokeAt = performance.now();
       this.ui.log('Soaked and shivering. Get dry: find shelter or make a fire.');
       setTimeout(() => this.ui.log('Wreckage has washed up on the beach. Search it with [E].'), 2500);
       return false;
@@ -2961,6 +2970,15 @@ class Game {
       daylight: this.env.daylight, fireDist, underwater: this.player.headUnderwater,
       wind: this.weather.wind, rain: this.weather.rain, sheltered: !!this.shelterAt(this.player.pos.x, this.player.pos.z), shore: this.shoreNear(),
     });
+    // Music: full on the title, carried through the opening, then it fades
+    // out over the first minute of play and comes back on the pause menu
+    let mus = 0;
+    if (!this.started) mus = 1;
+    else if (this.waking) mus = 0.85;
+    else if (!this.running && !this.ended) mus = 0.6;
+    else if (this.wokeAt) mus = Math.max(0, 0.85 * (1 - (performance.now() - this.wokeAt) / 60000));
+    this.music.set(mus);
+    this.music.update();
     this.ui.update(dt, this.stats, this.env, this.player.yaw, this.player.headUnderwater, this.weather);
     this.refreshTimer -= dt;
     if (this.refreshTimer <= 0) { this.refreshTimer = 2; if (!this.ui.inventoryOpen) this.ui.refresh(); }
