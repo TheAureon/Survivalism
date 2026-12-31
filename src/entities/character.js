@@ -30,6 +30,33 @@ const mats = {
 const U = 0.364;
 const HIP_Y = 2 * U;
 
+// A bow's string split in two so it can be drawn back into a V, with an
+// arrow ready to show on it. Bow space: limbs along Y, string at +X.
+function rigBow(m, shadows) {
+  const s = m.userData.string;
+  s.visible = false;
+  const half = () => { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 1, 3), s.material); h.castShadow = shadows; return h; };
+  const arrow = createItemMesh('arrow');
+  arrow.rotation.z = Math.PI / 2;
+  arrow.traverse((o) => { o.castShadow = shadows; });
+  const rig = { x: s.position.x, tip: s.geometry.parameters.height / 2, top: half(), bottom: half(), arrow };
+  m.add(rig.top, rig.bottom, arrow);
+  drawBow(rig, rig.x, false);
+  return rig;
+}
+
+// Pull the nocking point back to nx (bow space), arrow on the string or not
+function drawBow(b, nx, nocked) {
+  for (const [seg, y] of [[b.top, b.tip], [b.bottom, -b.tip]]) {
+    const dx = nx - b.x, dy = -y;
+    seg.scale.y = Math.hypot(dx, dy);
+    seg.position.set(b.x + dx / 2, y / 2, 0);
+    seg.rotation.z = Math.atan2(-dx, dy);
+  }
+  b.arrow.visible = nocked;
+  b.arrow.position.set(nx - 0.1, 0, 0);
+}
+
 function box(w, h, d, mat, y = 0, z = 0) {
   const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.06), mat);
   m.position.set(0, y, z);
@@ -302,6 +329,16 @@ export class ViewModel {
     // Handle up, forward and a touch inward, blade edge facing forward
     this.grip.rotation.set(-1.571, 1.349, 0.98);
     this.arm.add(this.grip);
+    // The bow hand: a mirror image of the arm, shown only with a bow. The bow
+    // itself rides in its own mount, placed in the left fist every frame.
+    this.camera = camera;
+    this.leftGroup = new THREE.Group();
+    this.leftGroup.scale.x = -1;
+    this.leftArm = this.arm.clone();
+    this.leftGroup.add(this.leftArm);
+    this.leftGroup.visible = false;
+    this.bowMount = new THREE.Group();
+    camera.add(this.leftGroup, this.bowMount);
     this.heldType = undefined;
     this.bob = 0;
     this.attack = 0;
@@ -312,7 +349,11 @@ export class ViewModel {
     this.dipV = 0;
   }
 
-  setOutfit(hasCoat) { this.sleeve.material = this.cuff.material = hasCoat ? mats.coat : mats.shirt; }
+  setOutfit(hasCoat) {
+    const mat = hasCoat ? mats.coat : mats.shirt;
+    this.sleeve.material = this.cuff.material = mat;
+    this.leftArm.traverse((o) => { if (o.material === mats.shirt || o.material === mats.coat) o.material = mat; });
+  }
 
   // The tool jars back in the hand when it strikes something
   impact(strength = 1) { this.jolt = Math.min(1.5, (this.jolt || 0) + strength); }
@@ -321,47 +362,27 @@ export class ViewModel {
     if (type === this.heldType) return;
     this.heldType = type;
     this.grip.clear();
+    this.bowMount.clear();
     this.bow = null;
+    this.leftGroup.visible = type === 'bow';
     if (type) {
       const m = createItemMesh(type);
       m.traverse((o) => { o.castShadow = false; });
       if (type === 'spear') m.position.y = -0.5;
-      // A bow is held upright by its grip, the string toward the eye, with
-      // the string split in two so it can be drawn back into a V
       if (type === 'bow') {
-        m.rotation.set(2.999, -0.076, 2.502);
+        // Held in the left hand; the right hand draws the string
         m.scale.setScalar(0.72);
-        const s = m.userData.string;
-        s.visible = false;
-        const half = () => new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 1, 3), s.material);
-        const arrow = createItemMesh('arrow');
-        arrow.rotation.z = Math.PI / 2;
-        arrow.traverse((o) => { o.castShadow = false; });
-        this.bow = { x: s.position.x, tip: s.geometry.parameters.height / 2, top: half(), bottom: half(), arrow };
-        m.add(this.bow.top, this.bow.bottom, arrow);
-        this.setBowString(0, false);
-      }
-      this.grip.add(m);
+        this.bow = rigBow(m, false);
+        this.bowMesh = m;
+        this.bowMount.add(m);
+      } else this.grip.add(m);
     }
-  }
-
-  // Pull the bowstring back by d (0..1) into a V, with the arrow on it
-  setBowString(d, nocked) {
-    const b = this.bow;
-    const nx = b.x + d * 0.34;
-    for (const [seg, y] of [[b.top, b.tip], [b.bottom, -b.tip]]) {
-      // Each half runs from a limb tip to the nocking point
-      const dx = nx - b.x, dy = -y;
-      seg.scale.y = Math.hypot(dx, dy);
-      seg.position.set(b.x + dx / 2, y / 2, 0);
-      seg.rotation.z = Math.atan2(-dx, dy);
-    }
-    b.arrow.visible = nocked;
-    b.arrow.position.set(nx - 0.1, 0, 0);
   }
 
   update(dt, { speed, onGround, lookDelta, sprinting = false, vy = 0 }) {
     dt = Math.min(dt, 0.05);
+    // The bow hand and bow show only alongside the first-person arm
+    this.leftGroup.visible = this.bowMount.visible = this.group.visible && !!this.bow;
     if (onGround && speed > 0.2) this.bob += dt * (2.2 + speed * 0.95);
     const amp = Math.min(speed / 4.5, 1.6) * 0.012;
     // Springy lag behind the view, so the arm has weight
@@ -388,24 +409,43 @@ export class ViewModel {
     let rx = -this.tilt * 0.45 + Math.sin(this.bob * 2) * amp * 0.6, ry = this.tilt * 0.35, rz = this.sway.x * 2.5 + Math.cos(this.bob) * amp * 1.5, dz = 0;
     const g = this.guard || 0;
     if (this.bow) {
-      // At rest the bow hangs low and canted; drawn, it comes up to the
-      // centre of view, upright, the arrow pointing where you look
-      const a = this.aimPose ? g : 0;
-      this.group.position.x -= 0.3 * a - 0.02 * (1 - a);
-      this.group.position.y += 0.12 * a - 0.02 * (1 - a);
-      this.group.position.z -= 0.14 * a;
-      rx *= 1 - a;
-      ry = 0.42 * a;
-      rz = rz * (1 - a) + 0.3 * (1 - a) + 0.08 * a;
-      const d = this.bowDraw ?? -1;
-      this.setBowString(Math.max(0, d) * a, d >= 0 && a > 0.3);
+      // Bow in the left hand: low and canted at rest; drawn, held out at the
+      // centre of view. The right hand rests low, then draws the string.
+      const a = this.aimPose ? g : 0, L = THREE.MathUtils.lerp;
+      const d = Math.max(0, this.bowDraw ?? -1) * a, nocked = (this.bowDraw ?? -1) >= 0 && a > 0.3;
+      const kick = this.attack > 0 ? Math.sin(Math.min(1, this.attack * 2) * Math.PI) * 0.035 : 0;
+      const bobY = Math.abs(Math.cos(this.bob)) * amp * 0.8 + this.sway.y + this.dip * 0.06;
+      this.leftGroup.position.set(L(-0.24, -0.1, a) + this.sway.x - Math.sin(this.bob) * amp, L(-0.3, -0.1, a) + bobY, L(-0.46, -0.64, a) - kick);
+      // Drawn, the bow arm reaches in from the lower left, out of the middle
+      this.leftArm.rotation.set(L(0.15, 0.4, a), L(0, 0.38, a), L(0.2, 0.25, a));
+      this.leftArm.updateWorldMatrix(true, false);
+      _fv.setFromMatrixPosition(this.leftArm.matrixWorld);
+      this.bowMount.position.copy(this.camera.worldToLocal(_fv));
+      // Limbs upright with the top canted out, string toward the eye
+      _fy.set(L(0.4, 0.07, a), 1, 0).normalize();
+      _fx.set(L(0.55, 0.3, a), 0, 1);
+      _fx.addScaledVector(_fy, -_fx.dot(_fy)).normalize();
+      this.bowMount.quaternion.setFromRotationMatrix(_fm.makeBasis(_fx, _fy, _fz.crossVectors(_fx, _fy)));
+      const b = this.bow, nx = b.x + d * 0.42;
+      drawBow(b, nx, nocked);
+      // Right hand: low and out of the way at rest; drawn, on the string
+      this.group.position.x += 0.03 * (1 - a);
+      this.group.position.y -= 0.1 * (1 - a);
+      if (a > 0) {
+        this.bowMesh.updateWorldMatrix(true, false);
+        _fv.set(nx + 0.04, 0, 0);
+        this.bowMesh.localToWorld(_fv);
+        this.camera.worldToLocal(_fv);
+        this.group.position.lerp(_fv, a);
+        rx *= 1 - a; ry *= 1 - a; rz *= 1 - a;
+        rz += 0.3 * a;
+      }
     } else if (g > 0) {
       if (this.aimPose) { rx = 0.5 * g; dz = 0.12 * g; this.group.position.y += 0.08 * g; }
       else { rx = -0.25 * g; rz = 0.9 * g; this.group.position.x -= 0.18 * g; this.group.position.y += 0.1 * g; }
     }
     if (this.attack > 0 && this.bow) {
-      // Loosing an arrow: the bow kicks forward a touch, no swing
-      dz -= Math.sin(Math.min(1, this.attack * 2) * Math.PI) * 0.04;
+      // Loosing an arrow: the bow kicks forward (above), no swing
     } else if (this.attack > 0) {
       const at = this.attack;
       rz = 0;
@@ -433,6 +473,8 @@ export class ViewModel {
 const _bf = new THREE.Vector3(), _br = new THREE.Vector3(), _bu = new THREE.Vector3(), _bx = new THREE.Vector3(), _bz = new THREE.Vector3();
 const _bq = new THREE.Quaternion(), _bg = new THREE.Quaternion(), _bm = new THREE.Matrix4();
 const _a1 = new THREE.Vector3(), _a2 = new THREE.Vector3(), _aq = new THREE.Quaternion(), _aw = new THREE.Quaternion(), _ap = new THREE.Quaternion();
+const _k1 = new THREE.Vector3(), _k2 = new THREE.Vector3(), _k3 = new THREE.Vector3(), _k4 = new THREE.Vector3(), _k5 = new THREE.Vector3(), _k6 = new THREE.Vector3();
+const _fv = new THREE.Vector3(), _fx = new THREE.Vector3(), _fy = new THREE.Vector3(), _fz = new THREE.Vector3(), _fm = new THREE.Matrix4();
 const _ws = new THREE.Vector3();
 export class Character {
   constructor() {
@@ -466,6 +508,8 @@ export class Character {
     this.grip = new THREE.Group();
     this.hat = new THREE.Group();
     this.attachToBone(this.grip, 'WristR');
+    this.gripL = new THREE.Group();
+    this.attachToBone(this.gripL, 'WristL');
     this.attachToBone(this.hat, 'Head');
     this.phase = 0;
     this.attack = 0;
@@ -495,19 +539,39 @@ export class Character {
   setHeld(type) {
     if (type === this.heldType) return;
     this.heldType = type;
-    if (this.held) this.grip.remove(this.held);
+    if (this.held) this.held.removeFromParent();
     this.held = type ? createItemMesh(type) : null;
+    this.bowRig = null;
     if (this.held) {
       // Items are modelled pointing up the handle with the blade to +X: held
       // ready, the handle rises forward from the fist and the edge faces ahead
       this.held.rotation.set(-0.151, 0.38, 2.29);
-      // A bow hangs upright at the side, string toward the body
-      if (type === 'bow') this.held.rotation.set(3.014, -0.373, 0.285);
       this.held.position.set(0, 0.06, 0.02);
       this.held.scale.setScalar(1.15);
-      this.grip.add(this.held);
+      // A bow goes in the left hand (turned upright every frame), so the
+      // right hand is free to draw the string
+      if (type === 'bow') { this.held.position.set(0, 0.04, 0); this.bowRig = rigBow(this.held, true); this.gripL.add(this.held); }
+      else this.grip.add(this.held);
     }
     this.setLayer(this.layer ?? 0);
+  }
+
+  // Two-bone reach: put the end of upper+lower at target (world), the elbow
+  // bending out toward pole, blended in by t
+  reach(upper, lower, end, target, pole, t) {
+    upper.updateWorldMatrix(true, true);
+    upper.getWorldPosition(_k2); lower.getWorldPosition(_k3); end.getWorldPosition(_k4);
+    const l1 = _k2.distanceTo(_k3), l2 = _k3.distanceTo(_k4);
+    _k5.subVectors(target, _k2);
+    const dist = THREE.MathUtils.clamp(_k5.length(), 0.05, l1 + l2 - 0.001);
+    _k5.normalize();
+    const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    _k6.copy(pole).addScaledVector(_k5, -pole.dot(_k5)).normalize();
+    _k3.copy(_k2).addScaledVector(_k5, a).addScaledVector(_k6, h);
+    this.aimBone(upper, lower, _k6.subVectors(_k3, _k2).normalize(), t);
+    lower.updateWorldMatrix(true, true);
+    lower.getWorldPosition(_k3);
+    this.aimBone(lower, end, _k6.subVectors(target, _k3).normalize(), t);
   }
 
   // Turn a bone so the direction to its child points along dir (world), by t
@@ -582,12 +646,19 @@ export class Character {
     const bowAim = this.heldType === 'bow' && this.aimPose ? this.guard : 0;
     if (sh && this.guard > 0 && !(this.attack > 0) && !bowAim) sh.rotation.x -= this.guard * (this.aimPose ? 0.9 : 0.5);
     if (bowAim > 0 && sh) {
-      // Drawing a bow: the bow arm straightens out in front at shoulder height
+      // Drawing a bow: the left arm straightens out in front at shoulder
+      // height, and the right hand pulls the string back to the jaw
+      const B = this.bones;
       this.root.getWorldDirection(_bf); _bf.y = 0; _bf.normalize();
       _br.crossVectors(_bf, _bu.set(0, 1, 0)).normalize();
-      _bx.copy(_bf).addScaledVector(_br, -0.22).addScaledVector(_bu, 0.04).normalize();
-      this.aimBone(sh, this.bones['LowerArmR'], _bx, bowAim);
-      this.aimBone(this.bones['LowerArmR'], this.bones['WristR'], _bx, bowAim);
+      _bx.copy(_bf).addScaledVector(_br, 0.22).addScaledVector(_bu, 0.05).normalize();
+      this.aimBone(B.UpperArmL, B.LowerArmL, _bx, bowAim);
+      this.aimBone(B.LowerArmL, B.WristL, _bx, bowAim);
+      if (B.Head && B.LowerArmR && B.WristR) {
+        B.Head.getWorldPosition(_k1);
+        _k1.addScaledVector(_bf, 0.08).addScaledVector(_br, 0.07).addScaledVector(_bu.set(0, 1, 0), -0.1);
+        this.reach(sh, B.LowerArmR, B.WristR, _k1, _br, bowAim);
+      }
     }
     // Whatever the arm is doing, keep a bow upright with its string toward
     // the body: hanging at the side, or raised in front when drawn
@@ -598,9 +669,18 @@ export class Character {
       _bx.copy(_bf).negate();
       _bz.crossVectors(_bx, _bu);
       _bq.setFromRotationMatrix(_bm.makeBasis(_bx, _bu, _bz));
-      this.grip.updateWorldMatrix(true, false);
-      this.grip.getWorldQuaternion(_bg);
+      this.gripL.updateWorldMatrix(true, false);
+      this.gripL.getWorldQuaternion(_bg);
       this.held.quaternion.copy(_bg.invert().multiply(_bq));
+      // The string follows the right hand while drawing
+      const r = this.bowRig, nocked = (this.bowDraw ?? -1) >= 0 && bowAim > 0.3;
+      let nx = r.x;
+      if (bowAim > 0.3 && this.bones.WristR) {
+        this.held.updateWorldMatrix(true, false);
+        this.bones.WristR.getWorldPosition(_k1);
+        nx = THREE.MathUtils.clamp(this.held.worldToLocal(_k1).x, r.x, r.x + 0.6);
+      }
+      drawBow(r, nx, nocked);
     }
     if (this.held) {
       const flame = this.held.getObjectByName('flame');

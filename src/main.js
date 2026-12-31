@@ -2141,7 +2141,7 @@ class Game {
     this.player.aiming = this.aiming;
     this.guard += ((right ? 1 : 0) - this.guard) * Math.min(1, dt * 10);
     for (const r of [this.player.character, this.player.viewModel]) { r.guard = this.guard; r.aimPose = this.aiming; }
-    this.player.viewModel.bowDraw = id === 'bow' && this.aiming && arrows ? this.draw || 0 : -1;
+    this.player.viewModel.bowDraw = this.player.character.bowDraw = id === 'bow' && this.aiming && arrows ? this.draw || 0 : -1;
 
     const pressed = inp.mouse.leftPressed;
     if (id === 'bow' && this.aiming) {
