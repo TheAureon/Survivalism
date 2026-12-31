@@ -62,6 +62,7 @@ function serialize(g) {
       journal: [...g.journal], signal: g.signal, rescued: g.rescued,
       notesTaken: g.lore.notes.filter((n) => n.taken).map((n) => n.id),
       crateLooted: !!g.lore.crate?.looted,
+      driftTaken: (g.lore.driftwood || []).map((d, i) => d.taken ? i : -1).filter((i) => i >= 0),
     },
     ground,
     fires: g.campfires.map((f) => ({
@@ -125,6 +126,7 @@ export function applySave(g, d) {
   g.journal = [...d.story.journal];
   g.signal = d.story.signal || 0;
   for (const n of g.lore.notes) if (d.story.notesTaken.includes(n.id) && !n.taken) g.lore.take(n);
+  for (const i of d.story.driftTaken || []) { const dw = g.lore.driftwood?.[i]; if (dw && !dw.taken) g.lore.takeDrift(dw); }
   if (d.story.crateLooted && g.lore.crate && !g.lore.crate.looted) {
     g.lore.crate.looted = true;
     g.lore.crate.coil.removeFromParent();

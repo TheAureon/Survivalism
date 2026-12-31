@@ -14,6 +14,7 @@ import { Fish } from './entities/fish.js';
 import { WorldMap } from './world/map.js';
 import { Decor } from './world/decor.js';
 import { Music } from './music.js';
+import { Glints } from './world/glint.js';
 import { Ambient } from './world/ambient.js';
 import { Islets } from './world/islets.js';
 import { Voyage, STAGES, SPECIAL } from './world/voyage.js';
@@ -125,6 +126,9 @@ class Game {
     this.decor = new Decor(this.scene, this.terrain, this.veg, SEED + 7);
     this.ambient = new Ambient(this.scene, this.terrain);
     this.grass = new Grass(this.scene, this.terrain, low ? { count: 40000, half: 30 } : undefined);
+    // Things you can pick up lie in small bare patches, so they can be seen
+    this.grass.clearAround(this.veg.objects.filter((o) => o.pickup).map((o) => [o.x, o.z]));
+    this.glints = new Glints(this.scene, this.veg);
     if (low) this.env.sun.shadow.mapSize.set(1024, 1024);
     // The story places the wreck, a dead castaway's camp and the summit beacon;
     // you come ashore on the beach beside the wreck
@@ -1274,6 +1278,8 @@ class Game {
       this.rank = r;
       this.ui.notice(`Crafting skill: ${RANKS[r][1]}. Your hands are surer: fewer failures, better tools.`);
     }
+    // Until the first few steps are done, daily tasks stay out of the way
+    document.body.classList.toggle('early', this.goals.index < 3 && this.env.day <= 1);
     const goal = this.goals.current;
     if (goal) {
       const p = this.goals.progress(this, goal);
@@ -1786,6 +1792,7 @@ class Game {
 
     const note = this.lore.noteNear(p);
     const crate = this.lore.crateNear(p);
+    const plank = this.lore.driftNear(p);
     const cache = this.islets.cacheNear(p);
     const ruin = this.ruins.near(p);
     const drift = this.flotsam.near(p);
@@ -1814,6 +1821,13 @@ class Game {
     } else if (crate) {
       prompt = '[E] Search the crate';
       action = () => this.searchCrate(crate);
+    } else if (plank) {
+      prompt = `[E] Take ${plank.name}`;
+      action = () => {
+        this.lore.takeDrift(plank);
+        this.gain('wood', plank.wood);
+        if (plank.wood > 2) this.ui.log('You break the spar into lengths you can carry.');
+      };
     } else if (carcass) {
       const age = carcass.deadHours > 20 ? ', rotting' : carcass.deadHours > 10 ? ', going off' : '';
       prompt = `[E] Butcher the ${carcass.kind}${age}`;
@@ -2963,6 +2977,7 @@ class Game {
     const t = this.env.elapsed;
     this.veg.update(dt, t);
     this.decor.update(this.camera.position);
+    this.glints.update(dt, t, this.player.pos, this.env.daylight, this.running && this.started && !this.waking);
     if (this.running) this.ambient.update(dt, { player: this.player, daylight: this.env.daylight, wind: this.weather.wind, windX: this.weather.windX, windZ: this.weather.windZ, rain: this.weather.rain, camera: this.camera });
     this.grass.update(t, this.camera, this.env, this.scene);
     const fireDist = this.campfires.filter((f) => f.lit).reduce((m, f) => Math.min(m, Math.hypot(f.x - this.player.pos.x, f.z - this.player.pos.z)), Infinity);

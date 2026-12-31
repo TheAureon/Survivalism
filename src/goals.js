@@ -3,8 +3,8 @@
 // one finished out of order is simply ticked off when its turn comes.
 
 export const GOALS = [
-  { id: 'wood', text: 'Gather fallen branches', tip: 'Look for sticks on the ground and press [E].', target: 3, count: (g) => g.have('wood') },
-  { id: 'stone', text: 'Pick up loose stones', tip: 'Small stones lie in the grass and on the beach.', target: 3, count: (g) => g.have('stone') },
+  { id: 'wood', text: 'Gather fallen branches', tip: 'Driftwood lies on the beach, and fallen sticks in bare patches of grass. Press [E].', target: 3, count: (g) => g.have('wood') },
+  { id: 'stone', text: 'Pick up loose stones', tip: 'Loose stones lie in bare patches of grass. Walk over them to pick them up.', target: 3, count: (g) => g.have('stone') },
   { id: 'fiber', text: 'Pull plant fibre from a bush', tip: 'Face a bush and use [LMB].', target: 3, count: (g) => g.have('fiber') + g.have('cordage') * 3 },
   { id: 'flake', text: 'Knap a sharp flake', tip: 'Open [Tab] and craft it from a stone. It can shatter: keep trying.', done: (g) => g.made.has('flake') || g.inv.count('flake') > 0 },
   { id: 'cordage', text: 'Twist fibre into cordage', tip: 'Crafting in [Tab]. Rope from the wreck counts too.', done: (g) => g.made.has('cordage') || g.inv.count('cordage') > 0 },

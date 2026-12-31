@@ -286,12 +286,21 @@ export class Lore {
     // Debris washed up on the beach: the broken topmast, planks, a crate
     const L = this.landing, s = this.seaward, a = this.along;
     const at = (u, v) => { const x = L.x + s.x * u + a.x * v, z = L.z + s.z * u + a.z * v; return [x, this.h(x, z), z]; };
+    // Driftwood you can take: the broken spar and the loose planks
+    this.driftwood = [];
     let [x, y, z] = at(2.5, -3);
-    this.add(new THREE.CylinderGeometry(0.12, 0.16, 6.5, 7), wreckWood, x, y + 0.12, z, Math.PI / 2, 0, 0.6);
+    let m = this.add(new THREE.CylinderGeometry(0.12, 0.16, 6.5, 7), wreckWood, x, y + 0.12, z, Math.PI / 2, 0, 0.6);
+    this.driftwood.push({ x, z, mesh: m, wood: 3, name: 'the broken spar', reach: 3.4, taken: false });
     for (let i = 0; i < 4; i++) {
       [x, y, z] = at(1.5 + this.rand() * 4, 1 + this.rand() * 5);
-      this.add(new THREE.BoxGeometry(0.28, 0.05, 1.6 + this.rand()), paleWood, x, y + 0.03, z, 0, this.rand() * 3, (this.rand() - 0.5) * 0.15);
+      m = this.add(new THREE.BoxGeometry(0.28, 0.05, 1.6 + this.rand()), paleWood, x, y + 0.03, z, 0, this.rand() * 3, (this.rand() - 0.5) * 0.15);
+      this.driftwood.push({ x, z, mesh: m, wood: 2, name: 'a driftwood plank', reach: 1.6, taken: false });
     }
+    // One more on the other side of the spar (placed without drawing on the
+    // random sequence, so everything after it stays where saves expect it)
+    [x, y, z] = at(2.2, -6.2);
+    m = this.add(new THREE.BoxGeometry(0.26, 0.05, 1.9), paleWood, x, y + 0.03, z, 0, 1.1, 0.06);
+    this.driftwood.push({ x, z, mesh: m, wood: 2, name: 'a driftwood plank', reach: 1.6, taken: false });
     [x, y, z] = at(3.2, 2.2);
     const crate = this.buildCrate(x, y + 0.24, z);
     this.crate = { x, y, z, mesh: crate, looted: false };
@@ -397,6 +406,21 @@ export class Lore {
   take(n) {
     n.taken = true;
     this.group.remove(n.mesh);
+  }
+
+  driftNear(p) {
+    let best = null, bd = Infinity;
+    for (const d of this.driftwood || []) {
+      if (d.taken) continue;
+      const dist = Math.hypot(d.x - p.x, d.z - p.z);
+      if (dist < d.reach && dist < bd) { best = d; bd = dist; }
+    }
+    return best;
+  }
+
+  takeDrift(d) {
+    d.taken = true;
+    d.mesh.removeFromParent();
   }
 
   crateNear(p) {

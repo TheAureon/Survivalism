@@ -16,6 +16,7 @@ const vertexShader = /* glsl */`
   uniform float uTime;
   uniform float uWind;
   uniform float uSnowLine;
+  uniform sampler2D tClear;
   varying float vY;
   varying float vVar;
   varying float vHue;
@@ -32,6 +33,9 @@ const vertexShader = /* glsl */`
     float dist = length(p - c);
     float fade = 1.0 - smoothstep(uHalf * 0.55, uHalf * 0.95, dist);
     float keep = step(rnd.z, hd.g);           // density mask
+    // Bare patches where loose sticks, stones and herbs lie, so they show
+    float clear = texture2D(tClear, (p + uWorld * 0.5) / uWorld).r;
+    keep *= step(clear * 1.15, rnd.w + 0.08);
     float s = fade * keep * (0.35 + rnd.y * rnd.y * 0.8);
     // Blades right at your feet stay low so they never fill the view
     s *= 0.55 + 0.45 * smoothstep(0.6, 3.0, dist);
@@ -169,7 +173,9 @@ export class Grass {
       uCam: { value: new THREE.Vector3() },
       tMacro: { value: terrain.macroTex },
       tShade: { value: terrain.shadeTex },
+      tClear: { value: makeClearTexture() },
     };
+    this.clearTex = this.uniforms.tClear.value;
     const mat = new THREE.ShaderMaterial({
       // Ankle to knee high: enough to move in the wind, never enough to hide the ground
       vertexShader: vertexShader.replace('vec3 pos = position;', 'vec3 pos = position; pos.y *= 0.4;'),
@@ -198,3 +204,28 @@ export class Grass {
 }
 
 const _sky = new THREE.Color();
+
+// A world-sized mask of small grass-free patches
+const CLEAR_N = 1024;
+function makeClearTexture() {
+  const tex = new THREE.DataTexture(new Uint8Array(CLEAR_N * CLEAR_N), CLEAR_N, CLEAR_N, THREE.RedFormat);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Mark bare patches around these points (world x, z)
+Grass.prototype.clearAround = function (points) {
+  const d = this.clearTex.image.data;
+  for (const [x, z] of points) {
+    const u = Math.round((x + WORLD_SIZE / 2) / WORLD_SIZE * CLEAR_N - 0.5);
+    const v = Math.round((z + WORLD_SIZE / 2) / WORLD_SIZE * CLEAR_N - 0.5);
+    if (u < 1 || v < 1 || u >= CLEAR_N - 1 || v >= CLEAR_N - 1) continue;
+    for (let dv = -1; dv <= 1; dv++) for (let du = -1; du <= 1; du++) {
+      const i = (v + dv) * CLEAR_N + u + du, val = du || dv ? (du && dv ? 90 : 150) : 255;
+      if (d[i] < val) d[i] = val;
+    }
+  }
+  this.clearTex.needsUpdate = true;
+};

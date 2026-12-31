@@ -108,6 +108,8 @@ export class UI {
       el.title = it ? ITEMS[it.id].name : '';
     });
     const h = inv.hands;
+    // A row of empty slots says nothing: show it once something is in it
+    this.hotbarEl.classList.toggle('bare', !h && !inv.quick.some((q) => inv.findByUid(q)));
     const sig = (h && h.uid) + ':' + inv.quick.join(',');
     if (sig !== this._hotSig) { this._hotSig = sig; this._hotT = 0; }
     $('hands-label').textContent = h ? `In hands: ${ITEMS[h.id].name}${h.qty > 1 ? ` ×${h.qty}` : ''}` : '';

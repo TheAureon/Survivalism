@@ -352,9 +352,9 @@ export class Vegetation {
     const twig = new THREE.CylinderGeometry(0.012, 0.022, 0.32, 4).rotateZ(-0.9).translate(0.12, 0.05, 0.11);
     twig.rotateY(0.4);
     stickParts.push(twig);
-    const stickGeo = paint(solid(mergeGeometries(stickParts.map((p) => p.toNonIndexed()))), (out, mid) => out.setRGB(0.36 + (mid.x % 0.2) * 0.2, 0.25, 0.15), rand, 0.18);
+    const stickGeo = paint(solid(mergeGeometries(stickParts.map((p) => p.toNonIndexed()))), (out, mid) => out.setRGB(0.5 + (mid.x % 0.2) * 0.2, 0.38, 0.26), rand, 0.18);
     this.makeKind('stick', stickGeo, bark, candidates.stick, {
-      scale: () => 0.8 + rand() * 0.4, radius: 0, hp: 0, resource: 'wood', amount: 1, sink: 0, pickup: true,
+      scale: () => (0.8 + rand() * 0.4) * 1.35, radius: 0, hp: 0, resource: 'wood', amount: 1, sink: 0, pickup: true,
     });
     const pebbleProp = propGeometry('pebble1', 0.34, { yScale: 1.4 });
     let pebble = pebbleProp?.geo;

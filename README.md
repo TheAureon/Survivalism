@@ -136,6 +136,8 @@ The first time you land on one, its name appears and the log counts how many you
 - **Storage chest:** a 6 x 5 grid that stays where you build it. Its contents do not count toward your carried weight.
 
 ## Events, ruins and a growing camp
+- **Easier to find things:** sticks, stones and herbs lie in small bare patches of grass, and a faint glint pulses over the loose things nearest to you. The planks and the broken spar on the landing beach are driftwood you can take for branches.
+- **A quieter screen at first:** the daily tasks wait until you've done your first few steps, and the quick-slot row stays hidden until something is in it.
 - **Less busywork:** walking over a loose stick or stone picks it up if it fits. Holding E keeps gathering, picking berries or drinking. Branches and stones stack 6 to a slot, a drink restores more, and you walk a little faster.
 - **A quicker opening:** a new game starts mid-morning. The opening lines can be skipped with a click, and moving cuts the wake-up short. You come to lying on your side in the sand, looking along the beach at the wreck.
 - **Music:** a quiet generated score (soft chords and plucked notes) plays on the title screen and through the opening, fades out over your first minute ashore, and returns on the pause menu. Sound starts with your first click or key press.
