@@ -1,9 +1,10 @@
 // A camp that grows: a workbench for better tools, and a log cabin that is
 // warmer and safer than a lean-to. Both are built on site like the others.
 import * as THREE from 'three';
+import { woodMaterial } from '../assets/assets.js';
 
-const wood = () => new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.95 });
-const darkWood = () => new THREE.MeshStandardMaterial({ color: 0x5e4128, roughness: 1 });
+const wood = () => woodMaterial(0xb08a62, { repeat: [1, 3] });
+const darkWood = () => woodMaterial(0x7a5a3e, { repeat: [1, 3] });
 const ironMat = () => new THREE.MeshStandardMaterial({ color: 0x55534f, roughness: 0.7, metalness: 0.4 });
 
 function log(len, r, mat) {
@@ -103,7 +104,7 @@ export function buildCabin() {
     g.add(m);
   }
   // Pitched roof of split shingles
-  const shingle = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 1 });
+  const shingle = woodMaterial(0x6b5b4b, { repeat: [3, 1] });
   const slope = Math.atan2(1.2, W / 2);
   const len = Math.hypot(1.2, W / 2) + 0.35;
   for (const sx of [-1, 1]) {

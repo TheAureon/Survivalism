@@ -18,13 +18,33 @@ import mushroomUrl from './models/mushroom_common.glb';
 import pebble1Url from './models/pebble_round_1.glb';
 import pebble2Url from './models/pebble_round_3.glb';
 import compassUrl from './models/compass.glb';
+import woodGrainUrl from './textures/wood_grain.webp';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const MODELS = {};
+export const TEXTURES = {};
+
+// Weathered wood grain (Quaternius Stylized Nature MegaKit bark, CC0), tinted
+// per material. Repeats along the grain.
+export function woodMaterial(color, { repeat = [1, 2], rough = 0.95 } = {}) {
+  const base = TEXTURES.wood;
+  let map = null;
+  if (base) {
+    map = base.clone();
+    map.repeat.set(repeat[0], repeat[1]);
+    map.needsUpdate = true;
+  }
+  return new THREE.MeshStandardMaterial({ color, roughness: rough, map });
+}
 
 export async function loadModels() {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
+  const tex = await new THREE.TextureLoader().loadAsync(woodGrainUrl);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  TEXTURES.wood = tex;
   const list = {
     adventurer: adventurerUrl, deer: deerUrl, stag: stagUrl, wolf: wolfUrl, chest: chestUrl,
     rock1: rock1Url, rock2: rock2Url, rock3: rock3Url, bush: bushUrl, fern: fernUrl, mushroom: mushroomUrl,

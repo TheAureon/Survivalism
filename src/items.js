@@ -8,8 +8,8 @@
 // spoil: game hours until it goes off (spoilsTo: what it becomes, null = rots away).
 // durability: uses before it breaks. grid: storage it provides when equipped.
 export const ITEMS = {
-  wood: { name: 'Branches', size: [1, 2], stack: 3, weight: 1.5, desc: 'Firewood and building material.' },
-  stone: { name: 'Stone', size: [1, 1], stack: 3, weight: 1.2, desc: 'Fist-sized stones for tools and fire rings.' },
+  wood: { name: 'Branches', size: [1, 2], stack: 6, weight: 1.5, desc: 'Firewood and building material.' },
+  stone: { name: 'Stone', size: [1, 1], stack: 6, weight: 1.2, desc: 'Fist-sized stones for tools and fire rings.' },
   fiber: { name: 'Plant Fibre', size: [1, 1], stack: 15, weight: 0.05, desc: 'Cordage and tinder.' },
   hide: { name: 'Raw Hide', size: [2, 2], stack: 1, weight: 1.5, spoil: 36, spoilsTo: null, desc: 'A fresh, wet hide. Scrape and dry it by a fire to make leather before it rots (~1.5 days).' },
   compass: { name: 'Brass Compass', size: [1, 1], stack: 1, weight: 0.2, quest: true, desc: 'The Wren\'s boat compass, wrapped in oilskin. For Pell\'s boat.' },

@@ -136,6 +136,8 @@ The first time you land on one, its name appears and the log counts how many you
 - **Storage chest:** a 6 x 5 grid that stays where you build it. Its contents do not count toward your carried weight.
 
 ## Events, ruins and a growing camp
+- **Less busywork:** walking over a loose stick or stone picks it up if it fits. Holding E keeps gathering, picking berries or drinking. Branches and stones stack 6 to a slot, a drink restores more, and you walk a little faster.
+- **A quicker opening:** a new game starts mid-morning. The opening lines can be skipped with a click, and moving cuts the wake-up short.
 - **A gentler start:** for your first day, hunger, thirst, tiredness and cold build up at about half the usual rate, easing to the full rate by the middle of day 3. The first time you make anything that can fail, it doesn't, and fires light more readily.
 - **The pack:** from the second night on, a wolf pack may hunt you. Howls give you about 25 seconds of warning, then three wolves close in. They will not step into firelight or through a cabin's walls: they circle at the edge of the light until dawn. Kill all three for the Pack Breaker feat.
 - **Passing ships:** some days a ship crosses the sea off the landing beach. Keep a fire burning near the shore while she passes and she drops a supply barrel that drifts in beside your fire, with salvaged iron, food, bandages and sometimes a knife.
@@ -308,6 +310,8 @@ text in `src/assets/CC0-1.0.txt`.
   - the boulders, bush, stones, fern and mushrooms from the Stylized Nature
     MegaKit, and the compass from the LowPoly Survival Pack, both from
     opengameart.org. Textures were shrunk to 512 px and stored as WebP.
+  - the wood grain on timber, logs and planks (`src/assets/textures/wood_grain.webp`)
+    is the MegaKit's dead-tree bark, shrunk and evened out in tone.
 - **Sounds:** recordings from the CC0 collections in the npm package
   `game-sound-effects` (Kenney and other CC0 sources). Which file each
   sound came from is listed in `src/assets/sounds/SOURCES.txt`.

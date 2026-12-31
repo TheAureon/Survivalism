@@ -3,6 +3,7 @@
 // and a line of its story. They appear on the map once you have seen them.
 import * as THREE from 'three';
 import { WATER_LEVEL, HALF } from './terrain.js';
+import { woodMaterial, propGeometry } from '../assets/assets.js';
 
 // where: 'shore' (beach), 'high' (ridge above the trees), 'forest' (inland)
 const SITES = [
@@ -47,8 +48,8 @@ export class Ruins {
     scene.add(this.group);
     this.stone = new THREE.MeshStandardMaterial({ color: 0x8a867c, roughness: 1, flatShading: true });
     this.moss = new THREE.MeshStandardMaterial({ color: 0x5e6b45, roughness: 1, flatShading: true });
-    this.timber = new THREE.MeshStandardMaterial({ color: 0x6e5a44, roughness: 1 });
-    this.rot = new THREE.MeshStandardMaterial({ color: 0x4f4233, roughness: 1 });
+    this.timber = woodMaterial(0x9a8670, { repeat: [1, 3] });
+    this.rot = woodMaterial(0x6f6050, { repeat: [1, 3] });
     this.list = [];
     const rand = rng(seed);
     const avoid = [lore.wreck, lore.camp, lore.summit, lore.landing].filter(Boolean);
@@ -102,6 +103,18 @@ export class Ruins {
     return null;
   }
 
+  // A real rock (Quaternius, CC0) sized to w metres across, stretched by yScale
+  rock(parent, i, w, yScale, x, y, z, ry = 0, rx = 0, rz = 0) {
+    const p = propGeometry(`rock${(i % 3) + 1}`, w, { yScale });
+    if (!p) return this.add(parent, new THREE.BoxGeometry(w, w * 0.5 * yScale, w * 0.7), this.stone, x, y + w * 0.25 * yScale, z, rx, ry, rz);
+    const m = new THREE.Mesh(p.geo, p.mats);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    m.castShadow = m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
+
   add(parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -128,13 +141,12 @@ export class Ruins {
         const tall = Math.max(1, Math.round(Math.pow(Math.cos(a - 0.7) * 0.5 + 0.5, 2) * 11 + rand() * 1.5));
         for (let k = 0; k < tall; k++) {
           if (k > 2 && rand() < 0.08) break;
-          this.add(g, new THREE.BoxGeometry(0.95, 0.5, 0.7), k % 3 === 2 ? this.moss : this.stone,
-            lx, groundY(lx, lz) + 0.25 + k * 0.5, lz, 0, -a + (rand() - 0.5) * 0.1, (rand() - 0.5) * 0.06);
+          this.rock(g, i + k, 1.15, 0.95, lx, groundY(lx, lz) + k * 0.46 - 0.05, lz, -a + (rand() - 0.5) * 0.4);
         }
       }
       for (let i = 0; i < 12; i++) {
         const lx = (rand() - 0.5) * 9, lz = (rand() - 0.5) * 9;
-        this.add(g, new THREE.BoxGeometry(0.8, 0.45, 0.6), this.stone, lx, groundY(lx, lz) + 0.15, lz, rand() * 0.5, rand() * 3, rand() * 0.5);
+        this.rock(g, i, 0.9 + rand() * 0.5, 0.55, lx, groundY(lx, lz) - 0.1, lz, rand() * 6, rand() * 0.4, rand() * 0.4);
       }
     } else if (o.build === 'hull') {
       // A ship's skeleton half buried in the sand: a heavy keel, curved ribs
@@ -168,23 +180,37 @@ export class Ruins {
         this.add(g, new THREE.BoxGeometry(0.28, 0.12, 2.5 + rand() * 1.5), this.timber, lx, groundY(lx, lz) + 0.08, lz, 0, rand() * 1.2, 0);
       }
     } else if (o.build === 'hut') {
-      // Four corner posts, a fallen roof and a doorframe still standing
-      for (const [lx, lz] of [[-1.6, -1.4], [1.6, -1.4], [-1.6, 1.4], [1.6, 1.4]]) {
-        const h = 1.2 + rand() * 0.9;
-        this.add(g, new THREE.CylinderGeometry(0.1, 0.12, h, 6), this.rot, lx, groundY(lx, lz) + h / 2, lz, (rand() - 0.5) * 0.2, 0, (rand() - 0.5) * 0.2);
+      // A small log hut gone to ruin: two walls still standing to shoulder
+      // height, one half fallen, the front open, and the roof slumped in
+      const W = 3.6, D = 3, R = 0.14;
+      const logAt = (len, x, y, z, ry, mat, tilt = 0) => this.add(g, new THREE.CylinderGeometry(R * 0.95, R, len, 7), mat, x, y, z, Math.PI / 2, ry, tilt);
+      for (let k = 0; k < 6; k++) {
+        const y = R + k * R * 1.85;
+        logAt(W + 0.3, 0, groundY(0, -D / 2) + y, -D / 2, Math.PI / 2, k % 2 ? this.timber : this.rot);
+        logAt(D + 0.3, -W / 2, groundY(-W / 2, 0) + y + R * 0.9, 0, 0, k % 2 ? this.rot : this.timber);
+        if (k < 3) logAt(D + 0.3 - k * 0.6, W / 2, groundY(W / 2, 0) + y + R * 0.9, -k * 0.3, 0, k % 2 ? this.rot : this.timber);
       }
-      for (let i = 0; i < 7; i++) {
-        const lz = -1.4 + i * 0.47;
-        this.add(g, new THREE.CylinderGeometry(0.08, 0.09, 3.6, 6), i % 2 ? this.timber : this.rot, 0, groundY(0, lz) + 0.55 - i * 0.06, lz, 0, 0, Math.PI / 2 + 0.25 + (rand() - 0.5) * 0.2);
+      // The fallen half of the right wall, tumbled outward
+      for (let k = 0; k < 3; k++) {
+        const lx = W / 2 + 0.6 + k * 0.45, lz = 0.4 + (rand() - 0.5) * 0.8;
+        logAt(D - 0.3, lx, groundY(lx, lz) + R, lz, (rand() - 0.5) * 0.5, this.rot);
       }
-      this.add(g, new THREE.BoxGeometry(3.8, 0.06, 3.2), this.moss, 0.3, groundY(0, 0) + 0.75, 0, 0.05, 0, 0.32);
+      // Slumped roof: planks resting from the back wall down to the floor
+      for (let k = 0; k < 9; k++) {
+        const lx = -W / 2 + 0.3 + k * 0.38;
+        this.add(g, new THREE.BoxGeometry(0.34, 0.05, D + 0.4), k % 2 ? this.timber : this.rot, lx, groundY(lx, 0) + 0.75 - k * 0.05, 0.2, -0.38 + (rand() - 0.5) * 0.08, 0, (rand() - 0.5) * 0.12);
+      }
+      this.add(g, new THREE.BoxGeometry(W - 0.4, 0.05, D - 0.4), this.moss, 0, groundY(0, 0) + 0.02, 0);
+      // A rusted trap hanging by the doorway
+      const post = this.add(g, new THREE.CylinderGeometry(0.08, 0.1, 2, 6), this.rot, W / 2 + 0.2, groundY(W / 2, D / 2) + 1, D / 2 + 0.3);
+      const trap = this.add(g, new THREE.TorusGeometry(0.18, 0.02, 4, 12), new THREE.MeshStandardMaterial({ color: 0x5a3f2c, roughness: 0.8, metalness: 0.4 }), W / 2 + 0.2, groundY(W / 2, D / 2) + 1.3, D / 2 + 0.45);
     } else if (o.build === 'stones') {
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2, r = 4.5;
         const lx = Math.cos(a) * r, lz = Math.sin(a) * r, h = i === 0 ? 3.4 : 1.8 + rand() * 1.2;
-        this.add(g, new THREE.BoxGeometry(0.8, h, 0.5), i % 3 === 1 ? this.moss : this.stone, lx, groundY(lx, lz) + h / 2 - 0.1, lz, (rand() - 0.5) * 0.12, -a, (rand() - 0.5) * 0.12);
+        this.rock(g, i, 1.05, h * 2.3, lx, groundY(lx, lz) - 0.2, lz, -a, (rand() - 0.5) * 0.12, (rand() - 0.5) * 0.12);
       }
-      this.add(g, new THREE.CylinderGeometry(1.2, 1.3, 0.3, 8), this.stone, 0, groundY(0, 0) + 0.1, 0);
+      this.rock(g, 1, 2.4, 0.2, 0, groundY(0, 0) - 0.05, 0);
     } else if (o.build === 'boats') {
       // Small rowing boats dragged up the beach: one upright, one on its side,
       // one upside down, all gone grey and open at the seams

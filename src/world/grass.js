@@ -18,10 +18,12 @@ const vertexShader = /* glsl */`
   uniform float uSnowLine;
   varying float vY;
   varying float vVar;
+  varying float vHue;
   varying vec3 vWorld;
   varying vec3 vNormal;
 
   void main() {
+    vHue = fract(rnd.x * 7.31 + rnd.z * 3.17);
     vec2 c = uCenter.xz;
     vec2 p = offset.xz;
     p += floor((c - p) / (2.0 * uHalf) + 0.5) * 2.0 * uHalf;
@@ -30,11 +32,15 @@ const vertexShader = /* glsl */`
     float dist = length(p - c);
     float fade = 1.0 - smoothstep(uHalf * 0.55, uHalf * 0.95, dist);
     float keep = step(rnd.z, hd.g);           // density mask
-    float s = fade * keep * (0.45 + rnd.y * 0.55);
+    float s = fade * keep * (0.35 + rnd.y * rnd.y * 0.8);
+    // Blades right at your feet stay low so they never fill the view
+    s *= 0.55 + 0.45 * smoothstep(0.6, 3.0, dist);
     // Lying snow buries the grass
     s *= 1.0 - smoothstep(uSnowLine - 5.0, uSnowLine + 20.0, hd.r) * 0.75;
 
     vec3 pos = position;
+    // Each blade arcs over a little under its own weight
+    pos.z += position.y * position.y * (0.05 + rnd.w * 0.12);
     pos.y *= s;
     pos.x *= s > 0.001 ? 1.0 : 0.0;
     float a = rnd.x * 6.2831;
@@ -71,6 +77,7 @@ const fragmentShader = /* glsl */`
   uniform float uSnowLine;
   varying float vY;
   varying float vVar;
+  varying float vHue;
   varying vec3 vWorld;
   varying vec3 vNormal;
   ${GROUND_GLSL}
@@ -81,19 +88,23 @@ const fragmentShader = /* glsl */`
     vec3 ground = groundGrass(vWorld.xz, tMacro);
     // Low contrast between blade and soil: the field reads as a soft pile,
     // not as separate spikes
-    vec3 base = mix(ground * 0.95, ground * vec3(1.07, 1.07, 1.04), vY);
-    base = mix(base, ground * vec3(1.1, 1.07, 0.96), vVar * vY * 0.2);
+    vec3 tip = ground * vec3(1.22, 1.2, 0.98);
+    // A few blades run yellow-green, a few dry to straw, others stay deep
+    tip = mix(tip, ground * vec3(1.35, 1.28, 0.86), smoothstep(0.7, 1.0, vHue) * 0.8);
+    tip = mix(tip, vec3(0.62, 0.55, 0.36) * dot(ground, vec3(0.6)) * 2.2, step(0.93, vHue) * 0.7);
+    tip *= 0.88 + vVar * 0.24;
+    vec3 base = mix(ground * 0.82, tip, smoothstep(0.0, 1.0, vY));
     base *= 1.0 - uWet * 0.22;
     base = mix(base, vec3(0.8, 0.83, 0.86), smoothstep(uSnowLine, uSnowLine + 25.0, vWorld.y) * (0.5 + vY * 0.4));
     float shade = contactShade(vWorld.xz, tShade);
     base *= mix(shade, 1.0 - (1.0 - shade) * 0.55, vY);
-    float ndl = max(dot(vNormal, uLightDir), 0.0) * 0.35 + 0.65;
+    float ndl = max(dot(vNormal, uLightDir), 0.0) * 0.4 + 0.6;
     // Translucency when looking toward the light
     vec3 viewDir = normalize(vWorld - uCam);
-    float sss = pow(max(dot(viewDir, uLightDir), 0.0), 4.0) * vY * 0.3;
+    float sss = pow(max(dot(viewDir, uLightDir), 0.0), 3.0) * vY * vY * 0.7;
     // Lambert like the rest of the scene: light / PI, with the blade's
     // lower part sitting in the shade of the others
-    float occl = mix(0.92, 1.0, vY);
+    float occl = mix(0.8, 1.06, vY);
     vec3 col = base * (uLightColor * (ndl + sss) + uAmbient) * occl;
     float d = length(vWorld - uCam);
     float f = 1.0 - exp(-fogDensity * fogDensity * d * d);
@@ -105,15 +116,16 @@ const fragmentShader = /* glsl */`
 `;
 
 export class Grass {
-  constructor(scene, terrain, { count = 190000, half = 38 } = {}) {
+  constructor(scene, terrain, { count = 240000, half = 38 } = {}) {
     const rand = mulberry32(42);
     // A blade: tapered strip with 4 segments
-    const segs = 4;
+    const segs = 5;
     const posArr = [];
     const idx = [];
     for (let i = 0; i <= segs; i++) {
       const t = i / segs;
-      const w = 0.038 * (1 - t * 0.85);
+      // Slender, widest a little above the root, narrowing to a fine point
+      const w = 0.021 * (1 - Math.pow(t, 1.6)) * (0.8 + Math.sin(t * Math.PI) * 0.35) + 0.0015;
       posArr.push(-w, t * 0.7, 0, w, t * 0.7, 0);
     }
     for (let i = 0; i < segs; i++) {

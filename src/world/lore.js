@@ -2,6 +2,7 @@
 // castaway who came before you, and the old beacon on the summit.
 import * as THREE from 'three';
 import { WATER_LEVEL, HALF } from './terrain.js';
+import { TEXTURES } from '../assets/assets.js';
 
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 function compass(dx, dz) {
@@ -255,6 +256,9 @@ export class Lore {
   }
 
   buildWreck() {
+    if (TEXTURES.wood) {
+      for (const m of [wreckWood, paleWood]) { m.map = TEXTURES.wood.clone(); m.map.repeat.set(1, 3); m.map.needsUpdate = true; }
+    }
     const w = this.wreck;
     const g = new THREE.Group();
     g.position.set(w.x, WATER_LEVEL - 0.6, w.z);
@@ -272,9 +276,9 @@ export class Lore {
       if (broken) m.rotation.z = Math.PI + 0.5;
     }
     // A few strakes still nailed on along one side
-    for (let k = 0; k < 7; k++) {
-      const a = Math.PI * (1.08 + k * 0.07);
-      this.add(new THREE.BoxGeometry(0.12, 0.4, 10 - k * 0.9), k % 2 ? paleWood : wreckWood, Math.cos(a) * 2, 2.1 + Math.sin(a) * 2, -2 + k * 0.4, 0, 0, a + Math.PI / 2, g);
+    for (let k = 0; k < 12; k++) {
+      const a = Math.PI * (1.04 + k * 0.065);
+      this.add(new THREE.BoxGeometry(0.12, 0.42, 13 - k * 0.75 - (k % 3) * 0.6), k % 3 === 1 ? paleWood : wreckWood, Math.cos(a) * 2.05, 2.1 + Math.sin(a) * 2.05, -1 + k * 0.25, 0, 0, a + Math.PI / 2, g);
     }
     // Stump of the mast
     this.add(new THREE.CylinderGeometry(0.17, 0.22, 4.5, 8), wreckWood, 0, 2.4, -2.5, 0.2, 0, 0.1, g);

@@ -696,6 +696,29 @@ class Game {
     this.chron.event?.('cache', c.name);
   }
 
+  // Loose sticks and stones are picked up as you walk over them, if they fit
+  autoGather(dt) {
+    this.gatherTimer = (this.gatherTimer || 0) - dt;
+    if (this.gatherTimer > 0 || this.player.swimming || this.player.raft || this.sleeping || this.crafting || !this.stats.alive) return;
+    this.gatherTimer = 0.15;
+    const p = this.player.pos;
+    for (const o of this.veg.query(p.x, p.z, 1.4)) {
+      if (!o.pickup || (o.kind !== 'stick' && o.kind !== 'stone')) continue;
+      if (Math.hypot(o.x - p.x, o.z - p.z) > 1.4) continue;
+      const it = createItem(o.resource, o.amount, this.inv.now);
+      if (!this.inv.store(it, { allowHands: false })) {
+        this.hint('autofull', 'Your pockets are full. Loose sticks and stones stay where they are.', 30);
+        return;
+      }
+      this.veg.remove(o, 400);
+      this.inv.changed();
+      this.ui.pickup(o.resource, ITEMS[o.resource].name, o.amount);
+      this.sound.pickup?.();
+      this.chron.event?.('gain', o.resource, o.amount);
+      return;
+    }
+  }
+
   searchRuin(o) {
     const got = this.ruins.loot(o);
     for (const [id, n] of got) this.gain(id, n);
@@ -889,15 +912,16 @@ class Game {
     const end = () => {
       if (ended) return;
       ended = true;
-      el.classList.add('gone'); el.classList.remove('play'); window.removeEventListener('keydown', skip);
+      el.classList.add('gone'); el.classList.remove('play'); window.removeEventListener('keydown', skip); window.removeEventListener('mousedown', skip);
       this.startWake();
     };
     // Lie on the sand under the opening lines
     this.waking = { t: -1, yaw: this.player.yaw };
     document.body.classList.add('waking');
-    const skip = (e) => { if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') end(); };
+    const skip = (e) => { if (e.type === 'mousedown' || e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') end(); };
     window.addEventListener('keydown', skip);
-    setTimeout(end, 11000);
+    window.addEventListener('mousedown', skip);
+    setTimeout(end, 7500);
   }
 
   // ---------- waking on the beach ----------
@@ -910,7 +934,7 @@ class Game {
     document.getElementById('wake').classList.remove('gone');
     document.body.classList.add('waking');
     // Soaked through and chilled from the sea
-    this.stats.wetness = Math.max(this.stats.wetness, 85);
+    this.stats.wetness = Math.max(this.stats.wetness, 60);
     this.stats.bodyTemp = Math.min(this.stats.bodyTemp, 36.1);
     this.stats.stamina = Math.min(this.stats.stamina, 35);
     this.sound.cough?.();
@@ -925,7 +949,9 @@ class Game {
       cam.rotation.set(1.25, W.yaw + 0.6, 0.5, 'YXZ');
       return true;
     }
-    W.t += dt;
+    // Plays a little faster than it was first timed; moving cuts it short
+    W.t += dt * 1.45;
+    if (W.t > 1 && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((k) => this.input.down(k))) W.t = Math.max(W.t, 8.2);
     const t = W.t;
     const ease = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
     // Eyelids: two slow blinks, then open
@@ -1747,6 +1773,7 @@ class Game {
     let prompt = '';
     let action = null;   // E
     let action2 = null;  // F
+    let repeat = false;  // holding E repeats it
 
     const note = this.lore.noteNear(p);
     const crate = this.lore.crateNear(p);
@@ -1938,6 +1965,7 @@ class Game {
       const def = ITEMS[g.item.id];
       prompt = `[E] Pick up ${def.name}${g.item.qty > 1 ? ` ×${g.item.qty}` : ''} (${def.size.join('×')})`;
       action = () => { const err = this.takeGround(g); if (err) this.hint('full', err, 1); };
+      repeat = true;
     } else if (target && target.pickup) {
       const names = { stick: 'stick', stone: 'stone', yarrow: 'yarrow', mint: 'wild mint', chanterelle: 'mushrooms', redcap: 'red mushrooms' };
       prompt = `[E] ${target.kind === 'stick' || target.kind === 'stone' ? 'Pick up' : 'Gather'} ${names[target.kind] || target.kind}`;
@@ -1945,19 +1973,22 @@ class Game {
         this.veg.remove(target, target.kind === 'stick' || target.kind === 'stone' ? 400 : 1500);
         this.gain(target.resource, target.amount);
       };
+      repeat = true;
     } else if (target && target.kind === 'bush' && target.berries?.ready) {
       prompt = '[E] Pick berries';
+      repeat = true;
       action = () => {
         if (this.veg.pickBerries(target)) this.gain('berries', 4 + Math.floor(Math.random() * 4));
       };
     } else if (this.canDrink()) {
       const skins = this.waterskins().filter((w) => w.water < ITEMS.waterskin.capacity);
       prompt = '[E] Drink (untreated)' + (skins.length ? `   [F] Fill waterskin${skins.length > 1 ? 's' : ''}` : '');
+      repeat = true;
       action = () => {
         if (this.drinkCooldown > 0) return;
         if (this.stats.water > 97) return this.hint('notthirsty', "You're not thirsty.");
         this.drinkCooldown = 1.0;
-        this.stats.water = Math.min(100, this.stats.water + 12);
+        this.stats.water = Math.min(100, this.stats.water + 20);
         if (Math.random() < 0.07) this.stats.infectWater(10 + Math.random() * 8);
         this.sound.drink();
       };
@@ -1987,7 +2018,9 @@ class Game {
     }
     this.ui.setPrompt(prompt);
     if (this.useCooldown > 0) return;
-    if (action && this.input.hit('KeyE')) { this.useCooldown = 0.3; action(); }
+    // Holding E repeats the action (gathering, drinking), a little slower than tapping
+    if (!this.input.down('KeyE')) this.holdE = 0;
+    if (action && (this.input.hit('KeyE') || repeat && this.input.down('KeyE') && (this.holdE = (this.holdE || 0) + 1) > 1)) { this.useCooldown = this.input.hit('KeyE') ? 0.3 : 0.45; action(); }
     else if (action2 && this.input.hit('KeyF')) { this.useCooldown = 0.3; action2(); }
   }
 
@@ -2741,6 +2774,7 @@ class Game {
     this.updateProjectiles(dt);
     this.fish.update(dt, this.player);
     if (!this.waking) this.events.update(dt, gh);
+    this.autoGather(dt);
     for (const r of this.ruins.update(p)) this.ui.notice(`Discovered: ${r.name}. Marked on your map.`);
     if (this.map.update(dt, this.player.pos) && !this.chron.records.feats.cartographer && this.map.explored() > 0.7) this.chron.feat('cartographer');
     this.player.alive = this.stats.alive;

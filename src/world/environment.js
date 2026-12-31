@@ -35,7 +35,7 @@ export class Environment {
   constructor(renderer, scene, textures) {
     this.renderer = renderer;
     this.scene = scene;
-    this.time = 0.3; // 0..1, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset
+    this.time = 0.37; // a new game starts mid-morning. 0..1, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset
     this.day = 1;
     this.elapsed = 0;
 
