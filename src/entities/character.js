@@ -30,6 +30,53 @@ const mats = {
 const U = 0.364;
 const HIP_Y = 2 * U;
 
+// A right hand closed round a handle. Hand space: the handle runs along Y
+// through the origin, the wrist lies toward +Z and the back of the hand
+// faces +X. Fingers are curls wrapped round the handle, index on top.
+function buildHand() {
+  const hand = new THREE.Group();
+  const skin = mats.skin, dark = mats.knuckle;
+  // Palm and back of the hand, between the handle and the wrist
+  const palm = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.09, 0.07, 3, 0.018), skin);
+  palm.position.set(0.006, -0.002, 0.052);
+  palm.rotation.x = 0.06;
+  hand.add(palm);
+  // Four fingers wrap the handle from the back of the hand round the front
+  const fingers = new THREE.Group();
+  fingers.name = 'fingers';
+  const spec = [[0.03, 0.0105, 0.037], [0.009, 0.011, 0.038], [-0.012, 0.0105, 0.037], [-0.031, 0.0092, 0.034]];
+  for (const [y, tube, r] of spec) {
+    const curl = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 6, 14, Math.PI * 1.32), skin);
+    curl.rotation.set(-Math.PI / 2, 0, -0.18);
+    curl.position.y = y;
+    fingers.add(curl);
+    // A knuckle where each finger leaves the hand
+    const k = new THREE.Mesh(new THREE.SphereGeometry(tube * 1.15, 8, 6), dark);
+    k.position.set(r * Math.cos(-0.18) + 0.002, y, r * Math.sin(0.18) + 0.006);
+    fingers.add(k);
+    // Fingertip pressed back against the palm
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(tube * 0.98, 8, 6), skin);
+    const a = -0.18 + Math.PI * 1.32;
+    tip.position.set(r * Math.cos(a), y, -r * Math.sin(a));
+    fingers.add(tip);
+  }
+  hand.add(fingers);
+  // Thumb: a pad at its root on the palm side, then wrapped over the index
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), skin);
+  mound.scale.set(0.9, 1.1, 1.25);
+  mound.position.set(-0.022, 0.03, 0.046);
+  hand.add(mound);
+  const thumb = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0115, 6, 12, Math.PI * 0.78), skin);
+  thumb.rotation.set(-Math.PI / 2, 0, Math.PI * 0.55);
+  thumb.position.y = 0.047;
+  hand.add(thumb);
+  const nail = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 8, 6), dark);
+  nail.scale.set(1, 0.7, 1);
+  nail.position.set(0.034 * Math.cos(Math.PI * 0.55), 0.049, -0.034 * Math.sin(Math.PI * 0.55));
+  hand.add(nail);
+  return hand;
+}
+
 // A bow's string split in two so it can be drawn back into a V, with an
 // arrow ready to show on it. Bow space: limbs along Y, string at +X.
 function rigBow(m, shadows) {
@@ -283,7 +330,7 @@ export class ViewModel {
   constructor(camera) {
     this.group = new THREE.Group();
     camera.add(this.group);
-    this.base = new THREE.Vector3(0.27, -0.27, -0.48);
+    this.base = new THREE.Vector3(0.26, -0.225, -0.48);
     this.group.position.copy(this.base);
     this.arm = new THREE.Group();
     this.group.add(this.arm);
@@ -307,27 +354,25 @@ export class ViewModel {
       fore.add(band);
     }
     fore.add(sleeve, cuff, wrist, wrap);
-    // A closed fist: palm, a row of knuckles and a thumb wrapped across
-    const hand = new THREE.Group();
-    const palm = new THREE.Mesh(new RoundedBoxGeometry(0.078, 0.07, 0.075, 3, 0.02), mats.skin);
-    hand.add(palm);
-    for (let i = 0; i < 4; i++) {
-      const k = new THREE.Mesh(new RoundedBoxGeometry(0.018, 0.026, 0.03, 2, 0.007), mats.knuckle);
-      k.position.set(-0.028 + i * 0.0187, 0.028, -0.036);
-      k.rotation.x = -0.5;
-      hand.add(k);
-    }
-    const thumb = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.022, 0.024, 1, 0.008), mats.skin);
-    thumb.position.set(-0.014, -0.008, -0.044);
-    thumb.rotation.z = 0.25;
-    hand.add(thumb);
+    // A gripping hand, built round the line a held handle takes through it
+    // (hand space: handle along Y, wrist toward +Z, back of the hand at +X)
+    const hand = buildHand();
+    // Handle up, forward and a touch inward, blade edge facing forward
+    const gripRot = new THREE.Euler(-1.571, 1.349, 0.98);
+    const hy = new THREE.Vector3(0, 1, 0).applyEuler(gripRot);
+    const hz = new THREE.Vector3(0.19, -0.21, 0.96);
+    hz.addScaledVector(hy, -hz.dot(hy)).normalize();
+    hand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(hy, hz), hy, hz));
+    // Seat the heel of the hand on the wrist; the handle runs through the fist
+    hand.position.set(0, 0, 0.062).addScaledVector(hz, -0.088);
     this.arm.add(hand);
+    this.hand = hand;
     this.sleeve = sleeve;
     this.cuff = cuff;
     this.grip = new THREE.Group();
-    this.grip.position.set(0, 0, 0);
-    // Handle up, forward and a touch inward, blade edge facing forward
-    this.grip.rotation.set(-1.571, 1.349, 0.98);
+    this.grip.name = 'grip';
+    this.grip.position.copy(hand.position);
+    this.grip.rotation.copy(gripRot);
     this.arm.add(this.grip);
     // The bow hand: a mirror image of the arm, shown only with a bow. The bow
     // itself rides in its own mount, placed in the left fist every frame.
@@ -336,6 +381,7 @@ export class ViewModel {
     this.leftGroup.scale.x = -1;
     this.leftArm = this.arm.clone();
     this.leftGroup.add(this.leftArm);
+    this.leftGrip = this.leftArm.getObjectByName('grip');
     this.leftGroup.visible = false;
     this.bowMount = new THREE.Group();
     camera.add(this.leftGroup, this.bowMount);
@@ -363,6 +409,9 @@ export class ViewModel {
     this.heldType = type;
     this.grip.clear();
     this.bowMount.clear();
+    // With nothing to hold, the fingers close into a tighter fist
+    const f = type ? 1 : 0.62;
+    for (const h of [this.hand, this.leftArm?.getObjectByName('fingers')?.parent].filter(Boolean)) h.getObjectByName('fingers').scale.set(f, 1, f);
     this.bow = null;
     this.leftGroup.visible = type === 'bow';
     if (type) {
@@ -403,7 +452,7 @@ export class ViewModel {
     this.lower = (this.lower || 0) + ((this.heldType ? 0 : 1) - (this.lower || 0)) * Math.min(1, dt * 6);
     this.group.position.set(
       this.base.x + Math.sin(this.bob) * amp + this.sway.x + this.lower * 0.03,
-      this.base.y - this.lower * 0.09 + Math.abs(Math.cos(this.bob)) * amp * 0.8 + this.sway.y + Math.sin(performance.now() * 0.0015) * 0.003 + this.dip * 0.06 - this.tilt * 0.03,
+      this.base.y - this.lower * 0.05 + Math.abs(Math.cos(this.bob)) * amp * 0.8 + this.sway.y + Math.sin(performance.now() * 0.0015) * 0.003 + this.dip * 0.06 - this.tilt * 0.03,
       this.base.z + this.tilt * 0.02
     );
     let rx = -this.tilt * 0.45 + Math.sin(this.bob * 2) * amp * 0.6, ry = this.tilt * 0.35, rz = this.sway.x * 2.5 + Math.cos(this.bob) * amp * 1.5, dz = 0;
@@ -418,8 +467,8 @@ export class ViewModel {
       this.leftGroup.position.set(L(-0.24, -0.1, a) + this.sway.x - Math.sin(this.bob) * amp, L(-0.3, -0.1, a) + bobY, L(-0.46, -0.64, a) - kick);
       // Drawn, the bow arm reaches in from the lower left, out of the middle
       this.leftArm.rotation.set(L(0.15, 0.4, a), L(0, 0.38, a), L(0.2, 0.25, a));
-      this.leftArm.updateWorldMatrix(true, false);
-      _fv.setFromMatrixPosition(this.leftArm.matrixWorld);
+      this.leftGrip.updateWorldMatrix(true, false);
+      _fv.setFromMatrixPosition(this.leftGrip.matrixWorld);
       this.bowMount.position.copy(this.camera.worldToLocal(_fv));
       // Limbs upright with the top canted out, string toward the eye
       _fy.set(L(0.4, 0.07, a), 1, 0).normalize();
@@ -435,7 +484,7 @@ export class ViewModel {
         this.bowMesh.updateWorldMatrix(true, false);
         _fv.set(nx + 0.04, 0, 0);
         this.bowMesh.localToWorld(_fv);
-        this.camera.worldToLocal(_fv);
+        this.camera.worldToLocal(_fv).sub(this.grip.position);
         this.group.position.lerp(_fv, a);
         rx *= 1 - a; ry *= 1 - a; rz *= 1 - a;
         rz += 0.3 * a;
