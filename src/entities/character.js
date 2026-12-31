@@ -321,12 +321,43 @@ export class ViewModel {
     if (type === this.heldType) return;
     this.heldType = type;
     this.grip.clear();
+    this.bow = null;
     if (type) {
       const m = createItemMesh(type);
       m.traverse((o) => { o.castShadow = false; });
       if (type === 'spear') m.position.y = -0.5;
+      // A bow is held upright by its grip, the string toward the eye, with
+      // the string split in two so it can be drawn back into a V
+      if (type === 'bow') {
+        m.rotation.set(2.999, -0.076, 2.502);
+        m.scale.setScalar(0.72);
+        const s = m.userData.string;
+        s.visible = false;
+        const half = () => new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 1, 3), s.material);
+        const arrow = createItemMesh('arrow');
+        arrow.rotation.z = Math.PI / 2;
+        arrow.traverse((o) => { o.castShadow = false; });
+        this.bow = { x: s.position.x, tip: s.geometry.parameters.height / 2, top: half(), bottom: half(), arrow };
+        m.add(this.bow.top, this.bow.bottom, arrow);
+        this.setBowString(0, false);
+      }
       this.grip.add(m);
     }
+  }
+
+  // Pull the bowstring back by d (0..1) into a V, with the arrow on it
+  setBowString(d, nocked) {
+    const b = this.bow;
+    const nx = b.x + d * 0.34;
+    for (const [seg, y] of [[b.top, b.tip], [b.bottom, -b.tip]]) {
+      // Each half runs from a limb tip to the nocking point
+      const dx = nx - b.x, dy = -y;
+      seg.scale.y = Math.hypot(dx, dy);
+      seg.position.set(b.x + dx / 2, y / 2, 0);
+      seg.rotation.z = Math.atan2(-dx, dy);
+    }
+    b.arrow.visible = nocked;
+    b.arrow.position.set(nx - 0.1, 0, 0);
   }
 
   update(dt, { speed, onGround, lookDelta, sprinting = false, vy = 0 }) {
@@ -356,11 +387,26 @@ export class ViewModel {
     );
     let rx = -this.tilt * 0.45 + Math.sin(this.bob * 2) * amp * 0.6, ry = this.tilt * 0.35, rz = this.sway.x * 2.5 + Math.cos(this.bob) * amp * 1.5, dz = 0;
     const g = this.guard || 0;
-    if (g > 0) {
+    if (this.bow) {
+      // At rest the bow hangs low and canted; drawn, it comes up to the
+      // centre of view, upright, the arrow pointing where you look
+      const a = this.aimPose ? g : 0;
+      this.group.position.x -= 0.3 * a - 0.02 * (1 - a);
+      this.group.position.y += 0.12 * a - 0.02 * (1 - a);
+      this.group.position.z -= 0.14 * a;
+      rx *= 1 - a;
+      ry = 0.42 * a;
+      rz = rz * (1 - a) + 0.3 * (1 - a) + 0.08 * a;
+      const d = this.bowDraw ?? -1;
+      this.setBowString(Math.max(0, d) * a, d >= 0 && a > 0.3);
+    } else if (g > 0) {
       if (this.aimPose) { rx = 0.5 * g; dz = 0.12 * g; this.group.position.y += 0.08 * g; }
       else { rx = -0.25 * g; rz = 0.9 * g; this.group.position.x -= 0.18 * g; this.group.position.y += 0.1 * g; }
     }
-    if (this.attack > 0) {
+    if (this.attack > 0 && this.bow) {
+      // Loosing an arrow: the bow kicks forward a touch, no swing
+      dz -= Math.sin(Math.min(1, this.attack * 2) * Math.PI) * 0.04;
+    } else if (this.attack > 0) {
       const at = this.attack;
       rz = 0;
       if (at < 0.35) { const u = at / 0.35; rx = u * 0.9; dz = u * 0.05; }
@@ -384,6 +430,9 @@ export class ViewModel {
 // Third-person body: the CC0 "Adventurer" by Quaternius, driven by its own
 // animation clips and blended by speed, with the held item in the right
 // hand and headwear on the head bone.
+const _bf = new THREE.Vector3(), _br = new THREE.Vector3(), _bu = new THREE.Vector3(), _bx = new THREE.Vector3(), _bz = new THREE.Vector3();
+const _bq = new THREE.Quaternion(), _bg = new THREE.Quaternion(), _bm = new THREE.Matrix4();
+const _a1 = new THREE.Vector3(), _a2 = new THREE.Vector3(), _aq = new THREE.Quaternion(), _aw = new THREE.Quaternion(), _ap = new THREE.Quaternion();
 const _ws = new THREE.Vector3();
 export class Character {
   constructor() {
@@ -452,11 +501,27 @@ export class Character {
       // Items are modelled pointing up the handle with the blade to +X: held
       // ready, the handle rises forward from the fist and the edge faces ahead
       this.held.rotation.set(-0.151, 0.38, 2.29);
+      // A bow hangs upright at the side, string toward the body
+      if (type === 'bow') this.held.rotation.set(3.014, -0.373, 0.285);
       this.held.position.set(0, 0.06, 0.02);
       this.held.scale.setScalar(1.15);
       this.grip.add(this.held);
     }
     this.setLayer(this.layer ?? 0);
+  }
+
+  // Turn a bone so the direction to its child points along dir (world), by t
+  aimBone(bone, child, dir, t) {
+    if (!bone || !child) return;
+    bone.updateWorldMatrix(true, true);
+    bone.getWorldPosition(_a1); child.getWorldPosition(_a2);
+    _a2.sub(_a1).normalize();
+    _aq.setFromUnitVectors(_a2, dir);
+    bone.getWorldQuaternion(_aw);
+    _aw.premultiply(_aq);
+    bone.parent.getWorldQuaternion(_ap);
+    _aw.premultiply(_ap.invert());
+    bone.quaternion.slerp(_aw, t);
   }
 
   setHeadwear(id) {
@@ -514,7 +579,29 @@ export class Character {
     this.model.position.y = -this.swimT * 0.9;
     // Guard and aim raise the weapon arm a little
     const sh = this.bones['UpperArmR'];
-    if (sh && this.guard > 0 && !(this.attack > 0)) sh.rotation.x -= this.guard * (this.aimPose ? 0.9 : 0.5);
+    const bowAim = this.heldType === 'bow' && this.aimPose ? this.guard : 0;
+    if (sh && this.guard > 0 && !(this.attack > 0) && !bowAim) sh.rotation.x -= this.guard * (this.aimPose ? 0.9 : 0.5);
+    if (bowAim > 0 && sh) {
+      // Drawing a bow: the bow arm straightens out in front at shoulder height
+      this.root.getWorldDirection(_bf); _bf.y = 0; _bf.normalize();
+      _br.crossVectors(_bf, _bu.set(0, 1, 0)).normalize();
+      _bx.copy(_bf).addScaledVector(_br, -0.22).addScaledVector(_bu, 0.04).normalize();
+      this.aimBone(sh, this.bones['LowerArmR'], _bx, bowAim);
+      this.aimBone(this.bones['LowerArmR'], this.bones['WristR'], _bx, bowAim);
+    }
+    // Whatever the arm is doing, keep a bow upright with its string toward
+    // the body: hanging at the side, or raised in front when drawn
+    if (this.heldType === 'bow' && this.held) {
+      this.root.getWorldDirection(_bf); _bf.y = 0; _bf.normalize();
+      _br.crossVectors(_bf, _bu.set(0, 1, 0)).normalize();
+      _bu.addScaledVector(_br, 0.14 - bowAim * 0.3).normalize();
+      _bx.copy(_bf).negate();
+      _bz.crossVectors(_bx, _bu);
+      _bq.setFromRotationMatrix(_bm.makeBasis(_bx, _bu, _bz));
+      this.grip.updateWorldMatrix(true, false);
+      this.grip.getWorldQuaternion(_bg);
+      this.held.quaternion.copy(_bg.invert().multiply(_bq));
+    }
     if (this.held) {
       const flame = this.held.getObjectByName('flame');
       if (flame) { const t = performance.now() * 0.001; flame.scale.setScalar(0.85 + Math.sin(t * 23) * 0.1 + Math.sin(t * 13) * 0.08); }
