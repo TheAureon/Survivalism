@@ -299,7 +299,8 @@ export class ViewModel {
     this.cuff = cuff;
     this.grip = new THREE.Group();
     this.grip.position.set(0, 0, 0);
-    this.grip.rotation.set(-0.6, 0, -0.2);
+    // Handle up, forward and a touch inward, blade edge facing forward
+    this.grip.rotation.set(-1.571, 1.349, 0.98);
     this.arm.add(this.grip);
     this.heldType = undefined;
     this.bob = 0;
@@ -448,8 +449,9 @@ export class Character {
     if (this.held) this.grip.remove(this.held);
     this.held = type ? createItemMesh(type) : null;
     if (this.held) {
-      // Items are modelled pointing up the handle; turn them into the fist
-      this.held.rotation.set(0, 0, -Math.PI / 2);
+      // Items are modelled pointing up the handle with the blade to +X: held
+      // ready, the handle rises forward from the fist and the edge faces ahead
+      this.held.rotation.set(-0.151, 0.38, 2.29);
       this.held.position.set(0, 0.06, 0.02);
       this.held.scale.setScalar(1.15);
       this.grip.add(this.held);
